@@ -15,7 +15,7 @@ import SwiftUI
 ///   Dock's and the home screen's search button on the iPhone, with buttons that fill the ends.
 /// - `big`, `mid`: 34 or 24 points tall instead of 16, so that the edge of the glass has room to show.
 /// - `halo`: a light close round each bar, amber at the top and blue at the foot, as the text
-///   cursor of the iPhone's search; `halo-icon`, in the orange and pink of the app's icon.
+///   cursor of the iPhone's search; `halo-icon`, in the orange and pink the app's icon first had.
 /// - `dot`: a round button at the foot, just big enough for a few bars; it widens only for words
 ///   or, hands-free, under the pointer, for its cancel and done.
 /// - `float`: a round button anywhere on the screen: it is dragged, stays where it is left on each
@@ -136,7 +136,7 @@ extension NSPanel {
     }
 }
 
-/// The light behind the pill: the app icon's orange to the left and pink to the right, fading
+/// The light behind the pill: orange to the left and pink to the right, fading
 /// out all round. It is one small picture, drawn once and stretched; following the voice only
 /// changes how opaque it is. Clicks go through it.
 final class PillGlow {
