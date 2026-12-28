@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><title>Grabar frases</title>
+<meta name="viewport" content="width=device-width">
+<style>
+:root{color-scheme:light dark;--line:color-mix(in srgb,CanvasText 18%,transparent);--soft:color-mix(in srgb,CanvasText 62%,transparent)}
+body{font:17px/1.5 -apple-system,system-ui,sans-serif;max-width:680px;margin:0 auto;padding:48px 24px}
+h1{font-size:24px;margin:0 0 8px}p{color:var(--soft);margin:0 0 24px}
+[hidden]{display:none!important}
+.row{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:10px 0;border-top:1px solid var(--line)}
+button,select{font:inherit;padding:8px 16px;border-radius:8px;border:1px solid var(--line);background:transparent;color:inherit;cursor:pointer}
+button.main{background:#0a66d8;border-color:#0a66d8;color:#fff}button.rec{background:#c62828;border-color:#c62828;color:#fff}
+button:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:2px solid #0a66d8;outline-offset:2px}
+#text{font-size:28px;line-height:1.35;min-height:3em;padding:16px 0;outline-offset:6px}
+.buttons{display:flex;gap:12px;flex-wrap:wrap;margin:24px 0}
+progress{width:100%;height:6px}#level{height:6px;background:#c62828;width:0;border-radius:3px}
+small{color:var(--soft);display:block}#error{color:#c62828;min-height:1.5em}audio{width:100%}
+</style></head><body>
+<section id="words"><h1>¿Qué es cada palabra?</h1>
+<p>Con eso te preparo cinco frases cortas para cada una. Deja en «No grabar» las que no quieras: las que ya están leídas, o las que casi no dices en tus dictados, aportan poco.</p><p id="tocheck" hidden></p>
+<div id="list"></div><div class="buttons"><button class="main" id="start">Empezar</button></div></section>
+<section id="read" hidden><h1 id="count"></h1><progress id="bar"></progress>
+<p id="hint" style="margin-top:12px">Léela como hablas al dictar. Puedes tocar el texto y cambiarlo, si dejas la palabra.</p>
+<div id="text" contenteditable="plaintext-only" spellcheck="false" role="textbox" aria-label="Frase"></div>
+<div id="level"></div>
+<audio id="audio" controls hidden></audio><p id="heard" hidden></p>
+<div class="buttons"><button id="rec" class="rec">Grabar (espacio)</button><button id="save" class="main" disabled>Guardar y seguir (intro)</button>
+<button id="skip">Saltar</button><button id="end">Terminar aquí</button></div></section>
+<section id="bye" hidden><h1>Listo</h1><p>Ya puedes cerrar la página. Deja el Mac enchufado, con la tapa abierta y sin tocarlo: el entrenamiento empieza solo al minuto. Si vuelves antes, se para y sigue luego donde iba.</p></section>
+<div id="error" role="alert"></div>
+<script>
+const $=i=>document.getElementById(i),token=new URLSearchParams(location.search).get("t");
+const call=async(path,body)=>{const r=await fetch(path,{method:body===undefined?"GET":"POST",body,headers:{"X-Token":token}});
+  const j=await r.json();if(!r.ok)throw Error(j.error);return j};
+const guard=f=>async(...a)=>{$("error").textContent="";try{await f(...a)}catch(e){$("error").textContent=e.message}};
+const kinds={"":"No grabar",persona:"Persona",nombre:"Empresa, app o marca",lugar:"Lugar",otra:"Otra cosa"};
+let queue=[],total=0,at=0,stream,context,node,chunks=null,take=null,toCheck=0;
+guard(async()=>{const st=await call("/state");toCheck=st.check;$("tocheck").hidden=!toCheck;
+  $("tocheck").textContent=`Antes escucharás ${toCheck} frases que ya leíste, para confirmar qué dijiste. Puedes empezar sin grabar ninguna nueva.`;
+  for(const t of st.terms){const row=document.createElement("label");row.className="row";
+  const name=document.createElement("span");name.textContent=t.text;const info=document.createElement("small");
+  info.textContent=(t.read?`Ya leída ${t.read} veces · `:"")+`En ${t.said} dictados reales`;name.append(info);const s=document.createElement("select");s.dataset.key=t.key;
+  for(const[k,v]of Object.entries(kinds))s.add(new Option(v,k,false,k===t.kind));row.append(name,s);$("list").append(row)}})();
+$("start").onclick=guard(async()=>{const plan={};for(const s of document.querySelectorAll("select"))if(s.value)plan[s.dataset.key]=s.value;
+  if(!Object.keys(plan).length&&!toCheck)throw Error("Elige qué es al menos una palabra.");
+  if(Object.keys(plan).length)stream=stream||await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+  if(stream&&!context){context=new AudioContext({sampleRate:16000});
+    const code="registerProcessor('tap',class extends AudioWorkletProcessor{process(i){if(i[0][0])this.port.postMessage(i[0][0].slice());return true}})";
+    await context.audioWorklet.addModule(URL.createObjectURL(new Blob([code],{type:"text/javascript"})));
+    node=new AudioWorkletNode(context,"tap");context.createMediaStreamSource(stream).connect(node);
+    node.port.onmessage=e=>{if(!chunks)return;chunks.push(e.data);$("level").style.width=Math.min(100,300*Math.max(...e.data.map(Math.abs)))+"%"}}
+  const all=await call("/plan",JSON.stringify(plan));total=all.length;queue=all.filter(p=>!p.done);at=0;
+  $("words").hidden=true;$("read").hidden=false;show()});
+function show(){take=null;chunks=null;$("audio").hidden=true;$("save").disabled=true;$("rec").textContent="Grabar (espacio)";$("level").style.width=0;
+  if(at>=queue.length)return $("end").click();
+  const n=total-queue.length+at;$("count").textContent=`Frase ${n+1} de ${total}`;$("bar").max=total;$("bar").value=n;$("text").textContent=queue[at].text;
+  const old=queue[at].id;$("rec").hidden=!!old;$("heard").hidden=!old;$("hint").textContent=old?"Escúchala y corrige el texto si dijiste otra cosa. El nombre se queda como está escrito.":"Léela como hablas al dictar. Puedes tocar el texto y cambiarlo, si dejas la palabra.";
+  $("skip").textContent=old?"Descartar":"Saltar";
+  if(!old)return $("rec").focus();
+  $("heard").textContent="El modelo oyó: "+queue[at].heard;
+  guard(async()=>{const r=await fetch("/audio/"+old,{headers:{"X-Token":token}});if(!r.ok)throw Error("No se pudo leer el audio.");
+    $("audio").src=URL.createObjectURL(await r.blob());$("audio").hidden=false;$("save").disabled=false;$("save").focus();$("audio").play().catch(()=>{})})()}
+$("rec").onclick=guard(async()=>{await context.resume();
+  if(!chunks){take=null;$("audio").hidden=true;$("save").disabled=true;chunks=[];$("rec").textContent="Parar (espacio)";return}
+  await new Promise(r=>setTimeout(r,200));const got=chunks;chunks=null;$("level").style.width=0;$("rec").textContent="Repetir (espacio)";
+  take=new Float32Array(got.reduce((n,c)=>n+c.length,0));let o=0;for(const c of got){take.set(c,o);o+=c.length}
+  const v=new DataView(new ArrayBuffer(44+take.length*2)),s=(p,t)=>[...t].forEach((c,i)=>v.setUint8(p+i,c.charCodeAt()));
+  s(0,"RIFF");v.setUint32(4,36+take.length*2,true);s(8,"WAVEfmt ");v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
+  v.setUint32(24,16000,true);v.setUint32(28,32000,true);v.setUint16(32,2,true);v.setUint16(34,16,true);s(36,"data");v.setUint32(40,take.length*2,true);
+  take.forEach((x,i)=>v.setInt16(44+i*2,Math.max(-1,Math.min(1,x))*32767,true));
+  URL.revokeObjectURL($("audio").src);$("audio").src=URL.createObjectURL(new Blob([v],{type:"audio/wav"}));$("audio").hidden=false;$("save").disabled=false});
+$("save").onclick=guard(async()=>{const p=queue[at];if(!take&&!p.id)return;$("save").disabled=true;
+  if(p.id){try{await call("/checked",JSON.stringify({item:p.id,text:$("text").textContent}))}catch(e){$("save").disabled=false;throw e}at++;return show()}
+  try{await call("/phrase",new Blob([JSON.stringify({term:p.term,n:p.n,text:$("text").textContent})+"\n",take]))}catch(e){$("save").disabled=false;throw e}
+  at++;show()});
+$("skip").onclick=guard(async()=>{const p=queue[at];if(p.id)await call("/checked",JSON.stringify({item:p.id,text:null}));at++;show()});
+$("end").onclick=guard(async()=>{await call("/finish","");stream?.getTracks().forEach(t=>t.stop());$("read").hidden=true;$("bye").hidden=false;$("audio").pause()});
+document.addEventListener("keydown",e=>{if($("read").hidden||e.target===$("text")||e.target===$("skip")||e.target===$("end")||e.target===$("audio")||e.repeat)return;
+  if(e.code==="Space"&&!$("rec").hidden){e.preventDefault();$("rec").click()}else if(e.key==="Enter"&&!$("save").disabled){e.preventDefault();$("save").click()}});
+</script></body></html>

@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Musita: free voice dictation that stays on your Mac</title>
+<meta name="description" content="Hold a key, talk, and the text appears where your cursor is. Your Mac does the transcribing. Free, open source, no account.">
+<link rel="canonical" href="https://taguirrer.github.io/musita/">
+<link rel="alternate" hreflang="en" href="https://taguirrer.github.io/musita/">
+<link rel="alternate" hreflang="es" href="https://taguirrer.github.io/musita/es/">
+<link rel="icon" href="img/icon.png">
+<link rel="stylesheet" href="style.css">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Musita: free voice dictation that stays on your Mac">
+<meta property="og:description" content="Hold a key, talk, and the text appears where your cursor is. Your Mac does the transcribing.">
+<meta property="og:url" content="https://taguirrer.github.io/musita/">
+<meta property="og:image" content="https://taguirrer.github.io/musita/img/share-en.png">
+<meta name="twitter:card" content="summary_large_image">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="page top">
+  <a class="name" href="./"><img src="img/icon.png" alt="" width="36" height="36">Musita</a>
+  <a href="privacy/">Privacy</a>
+  <a class="source" href="https://github.com/taguirrer/musita">Source code</a>
+  <a href="es/" lang="es" hreflang="es">Español</a>
+</header>
+
+<main id="main">
+<div class="page hero">
+  <h1 class="voice">Say it. <span class="quieter">Your Mac writes it,</span> <span class="whisper">and nobody else hears.</span></h1>
+  <p class="lede">Free voice dictation for macOS. Hold a key, talk, let go, and the text is where your cursor was, in any app. It transcribes your meetings too. It all happens on your Mac, with no account and no connection needed.</p>
+  <div class="get">
+    <a class="button" href="https://github.com/taguirrer/musita/releases/latest/download/Musita.dmg">Download for Mac</a>
+    <span class="brew"><code>brew install --cask taguirrer/tap/musita</code><button type="button" data-done="Copied">Copy</button></span>
+    <p class="needs">macOS 14.2 or later, on a Mac with Apple silicon. A 6 MB download, and on macOS 26 nothing else to start. A more accurate speech model takes 1.6 or 2.4 GB more.</p>
+  </div>
+
+  <div class="try">
+    <div class="sheet">
+      <p class="written" aria-live="polite">Hold the pill and dictate here.</p>
+      <p class="heard" data-label="You said:"></p>
+    </div>
+    <div class="dock">
+      <span class="live" aria-hidden="true"></span>
+      <button class="hold" type="button" aria-label="Hold to dictate an example"><i style="--h:26"></i><i style="--h:16"></i><i style="--h:26"></i><i style="--h:12"></i><i style="--h:5"></i><i style="--h:5;--o:.7"></i><i style="--h:5;--o:.45"></i></button>
+      <p class="hint" data-listening="Let go when you're done">Hold it, or the right <kbd>⌘ Command</kbd> key. It's an example: this page can't hear you.</p>
+    </div>
+    <script type="application/json">[
+      {"said": "um can you send the the invoice to Marta before Friday", "written": "Can you send the invoice to Marta before Friday?"},
+      {"said": "good morning everyone new paragraph the summary of of yesterday's meeting is attached", "written": "Good morning, everyone.\n\nThe summary of yesterday's meeting is attached."},
+      {"said": "I'll go over it this afternoon uh and get back to you before six", "written": "I'll go over it this afternoon and get back to you before six."}
+    ]</script>
+  </div>
+</div>
+
+<section class="page beside why">
+  <h2>What's said in a meeting stays on your Mac</h2>
+  <div>
+    <p>Salaries, clients, health, a deal that isn't signed: a meeting is where privacy matters most, and transcribing it usually means handing the recording to someone else.</p>
+    <p>Musita was made to avoid that. In a Teams, Meet, Zoom or FaceTime call it transcribes you and the others, one line per turn, can tell who is speaking by their voice, and drops the audio as it goes. It says so on your screen before it starts, and you can cancel.</p>
+    <p>It also costs nothing to run. Many services charge every month for work that a Mac with Apple silicon can do by itself: ten seconds of speech take it about 0.2 seconds.</p>
+  </div>
+</section>
+
+<section class="page">
+  <h2>More than a dictation key</h2>
+  <p class="intro">It lives in the menu bar and stays out of the way until you hold the key.</p>
+  <figure class="shot"><img src="img/home-en.jpg" width="2000" height="1256" alt="Musita's window: today's dictations and copied items in a list, with the number of words dictated" loading="lazy"></figure>
+  <div class="does">
+    <div><h3>Text that reads as written</h3><p>Fillers and stumbles are left out. Say “new line” or “new paragraph” and you get one.</p></div>
+    <div><h3>It reads to you</h3><p>Hear any text you have copied, in the voices macOS already has.</p></div>
+    <div><h3>Your names and jargon</h3><p>A dictionary fixes what the model mishears, such as <em>Charge B</em> for <em>Chargebee</em>. It is a text file you can edit and share.</p></div>
+    <div><h3>What you copied, too</h3><p>Text, images and files you copy sit next to your dictations. What password managers mark as secret is skipped.</p></div>
+    <div><h3>A style for each app</h3><p>Casual in your chat, formal in your mail. You see the rewritten text and accept it before it is pasted. Needs macOS 26 with Apple Intelligence.</p></div>
+    <div><h3>Works with your assistant</h3><p>Ask ChatGPT or Claude on your Mac to transcribe a recording or find what was decided in a meeting. They only get the text they ask for, once you turn it on.</p></div>
+  </div>
+</section>
+
+<section class="page beside">
+  <div>
+    <h2>Two models. Pick either</h2>
+    <p class="intro">The first time, Musita suggests one for your Mac and your language. You can change it later.</p>
+  </div>
+  <div>
+    <div class="scroll"><table>
+      <thead><tr><td></td><th scope="col">Cohere Transcribe</th><th scope="col">Whisper turbo</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">10 seconds of speech</th><td>about 0.2 s</td><td>about 0.6 s</td></tr>
+        <tr><th scope="row">Languages</th><td>14, with English and Spanish</td><td>about 100, with Catalan</td></tr>
+        <tr><th scope="row">Download</th><td>2.4 GB</td><td>1.6 GB</td></tr>
+        <tr><th scope="row">Memory</th><td>2.3 GB</td><td>1.6 GB</td></tr>
+      </tbody>
+    </table></div>
+    <p class="note">Times measured on a Mac with an M5 chip. Older Macs take longer.</p>
+  </div>
+</section>
+
+<section class="page beside">
+  <div>
+    <h2>What stays, and where</h2>
+    <p class="intro">Musita connects to the internet to download the model you choose and its own updates. It sends no audio, no text and no statistics.</p>
+    <p class="note"><a href="privacy/">Everything it keeps, and how to delete it</a></p>
+  </div>
+  <div class="scroll"><table>
+    <tbody>
+      <tr><th scope="row">Your voice</th><td>In memory while you dictate, then gone. It is only saved if you ask for it, encrypted, for 14 days.</td></tr>
+      <tr><th scope="row">Your text</th><td>In a file on your Mac. Keep it for good, 30 days, 24 hours or not at all.</td></tr>
+      <tr><th scope="row">Your account</th><td>There isn't one.</td></tr>
+      <tr><th scope="row">The code</th><td>Public, under the GPL. <a href="https://github.com/taguirrer/musita">Read it on GitHub</a>.</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section class="page beside">
+  <h2>Questions</h2>
+  <div>
+    <details><summary>Do I have to override macOS's protections?</summary><p>No. Musita needs the microphone and nothing else: you dictate, and paste with ⌘V. If you want it to paste for you, macOS asks for a second permission. It is called System &amp; App Protection Override since macOS 27.3, and Accessibility before. The app explains it, and you can say no.</p></details>
+    <details><summary>Does it work without a connection?</summary><p>Yes, once the model is on your Mac. You can turn off the search for updates too.</p></details>
+    <details><summary>How is it different from Wispr Flow?</summary><p>The gesture is the same: hold a key and talk. Wispr Flow transcribes in the cloud, with a free plan and paid ones. Musita transcribes on your Mac, everything in it is free, and its code is public. In exchange, your Mac needs room for a model, and there is no version for phones or other computers.</p></details>
+    <details><summary>Does it work on a Mac with Intel?</summary><p>No. The models run on the graphics part of Apple's chips.</p></details>
+    <details><summary>How do I remove it?</summary><p>Quit it and drag it to the Trash. Your history, dictionary and models are in <code>~/Library/Application Support/Musita</code>; delete that folder as well if you don't want them.</p></details>
+  </div>
+</section>
+
+<section class="page beside" id="donate">
+  <h2>Free, and kept going by donations</h2>
+  <div>
+    <p>There is no paid version and no locked feature. If Musita saves you time, a donation pays for Apple's yearly fee, which is what lets your Mac open it without a warning, and for the hours that go into it.</p>
+    <div class="get"><a class="button" href="https://github.com/sponsors/taguirrer">Donate on GitHub</a></div>
+    <p class="note">Telling someone about it, or <a href="https://github.com/taguirrer/musita/issues">reporting what goes wrong</a>, helps as much.</p>
+  </div>
+</section>
+</main>
+
+<footer class="page foot">
+  <nav aria-label="More">
+    <a href="https://github.com/taguirrer/musita/releases">Versions</a>
+    <a href="https://github.com/taguirrer/musita">Source code</a>
+    <a href="https://github.com/taguirrer/musita/issues">Report a problem</a>
+    <a href="privacy/">Privacy</a>
+  </nav>
+  <p>Musita is not affiliated with Wispr, Cohere, OpenAI, Anthropic, Microsoft, Google, Zoom or Apple. Their names are trademarks of their owners. This page has no cookies and counts no visits.</p>
+</footer>
+<script src="try.js"></script>
+</body>
+</html>

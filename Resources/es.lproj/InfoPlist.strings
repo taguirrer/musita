@@ -1,0 +1,2 @@
+"NSMicrophoneUsageDescription" = "Musita escucha mientras mantienes la tecla de dictado y convierte lo que dices en texto, en este Mac.";
+"NSAudioCaptureUsageDescription" = "Al grabar una reunión, Musita transcribe también a los demás de la llamada, en este Mac.";

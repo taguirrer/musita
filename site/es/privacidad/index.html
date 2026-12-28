@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacidad: Musita</title>
+<meta name="description" content="Qué guarda Musita en tu Mac, cuándo usa internet y cómo borrarlo todo.">
+<link rel="canonical" href="https://taguirrer.github.io/musita/es/privacidad/">
+<link rel="alternate" hreflang="en" href="https://taguirrer.github.io/musita/privacy/">
+<link rel="icon" href="../../img/icon.png">
+<link rel="stylesheet" href="../../style.css">
+</head>
+<body>
+<header class="page top">
+  <a class="name" href="../"><img src="../../img/icon.png" alt="" width="36" height="36">Musita</a>
+  <a href="../../privacy/" lang="en" hreflang="en">English</a>
+</header>
+<main class="page"><div class="text">
+  <h1>Privacidad</h1>
+  <p class="lede">Tu voz y tu texto se quedan en tu Mac. No recibimos nada: no hay cuenta, ni servidor nuestro, ni estadísticas.</p>
+
+  <h2>Cuándo usa internet</h2>
+  <ul>
+    <li>Para descargar el modelo de voz que elijas, desde Hugging Face.</li>
+    <li>Si activas «Aprender mi voz», para descargar lo que necesita el entrenamiento, desde GitHub, el índice de paquetes de Python y Hugging Face.</li>
+    <li>Para buscar una versión nueva cada seis horas y descargarla, desde GitHub. Se apaga en Ajustes › General.</li>
+    <li>macOS puede descargar de Apple, por su cuenta, los datos de idioma que encuentran las palabras repetidas y, si usas su motor, el modelo de voz de tu idioma.</li>
+  </ul>
+  <p>Como en cualquier descarga, esos sitios ven tu dirección IP. Musita no añade nada sobre ti ni sobre tu Mac.</p>
+  <p>Si conectas un asistente como ChatGPT o Claude, en Ajustes › Privacidad, el texto que pida le llega a la empresa que lo ofrece. El audio, no. Está apagado hasta que lo activas.</p>
+
+  <h2>Qué guarda en tu Mac</h2>
+  <div class="scroll"><table>
+    <tbody>
+      <tr><th scope="row">Dictados</th><td>Su texto, el tiempo que elijas: siempre, 30 días, 24 horas o nunca. En Ajustes › Privacidad.</td></tr>
+      <tr><th scope="row">Lo que copias</th><td>El mismo tiempo. Se salta lo que los gestores de contraseñas marcan como secreto. También se apaga ahí.</td></tr>
+      <tr><th scope="row">Tu voz</th><td>No se guarda, salvo que actives «Guardar mi voz para entrenar» en Ajustes › Aprendizaje. Entonces se cifra, queda fuera de Time Machine y se borra a los 14 días o al apagarlo.</td></tr>
+      <tr><th scope="row">Correcciones</th><td>Las parejas de palabras que corriges a mano, si le dejas pegar por ti.</td></tr>
+      <tr><th scope="row">Registros</th><td>Tiempos y errores, nunca lo que has dicho. En <code>~/Library/Logs</code>, en archivos que empiezan por Musita.</td></tr>
+    </tbody>
+  </table></div>
+  <p>Todo menos los registros está en <code>~/Library/Application Support/Musita</code>. El historial solo lo puede leer tu usuario.</p>
+
+  <h2>Para qué son los permisos</h2>
+  <ul>
+    <li><strong>Micrófono:</strong> abierto mientras dictas o grabas una reunión, y mientras Ajustes enseña su nivel.</li>
+    <li><strong>Audio del sistema:</strong> solo en una reunión, para oír a los demás de la llamada. Diles que estás grabando: en muchos sitios la ley lo pide.</li>
+    <li><strong>Control de otras apps</strong> (opcional): para pegar por ti, y para leer el campo en el que dictas y los nombres de su ventana. Ese texto no se guarda, y los campos de contraseña no se leen nunca.</li>
+  </ul>
+
+  <h2>Cómo borrarlo todo</h2>
+  <p>Cierra Musita, arrástralo a la papelera y borra <code>~/Library/Application Support/Musita</code>. Con Homebrew, <code>brew uninstall --zap musita</code> hace las dos cosas.</p>
+
+  <h2>Esta web</h2>
+  <p>No usa cookies ni cuenta visitas. La aloja GitHub, que guarda la dirección IP de quien la visita por seguridad.</p>
+  <p>¿Tienes una duda, o algo de aquí no es cierto? <a href="https://github.com/taguirrer/musita/issues">Dínoslo en GitHub</a>.</p>
+</div></main>
+<footer class="page foot"><nav aria-label="Más"><a href="../">Musita</a><a href="https://github.com/taguirrer/musita">Código</a></nav></footer>
+</body>
+</html>

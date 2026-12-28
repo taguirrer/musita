@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><title>¿Qué dijiste?</title>
+<meta name="viewport" content="width=device-width">
+<style>
+:root{color-scheme:light dark;--line:color-mix(in srgb,CanvasText 18%,transparent);--soft:color-mix(in srgb,CanvasText 62%,transparent)}
+body{font:17px/1.5 -apple-system,system-ui,sans-serif;max-width:760px;margin:0 auto;padding:48px 24px}
+h1{font-size:24px;margin:0 0 8px}p{color:var(--soft);margin:0 0 16px}[hidden]{display:none!important}
+button{font:inherit;padding:8px 16px;border-radius:8px;border:1px solid var(--line);background:transparent;color:inherit;cursor:pointer}
+button.main{background:#0a66d8;border-color:#0a66d8;color:#fff}
+.option{display:block;width:100%;text-align:left;margin:10px 0;padding:12px 16px}
+.option[aria-pressed=true]{border-color:#0a66d8;box-shadow:0 0 0 1px #0a66d8}
+:focus-visible{outline:2px solid #0a66d8;outline-offset:2px}
+mark{background:color-mix(in srgb,#f5b400 38%,transparent);color:inherit;border-radius:3px}
+textarea{font:inherit;width:100%;box-sizing:border-box;min-height:5em;padding:12px;border-radius:8px;border:1px solid var(--line);background:transparent;color:inherit}
+.buttons{display:flex;gap:12px;flex-wrap:wrap;margin:20px 0}audio{width:100%;margin:8px 0}progress{width:100%;height:6px}#error{color:#c62828;min-height:1.5em}
+</style></head><body>
+<section id="item" hidden><h1 id="count"></h1><progress id="bar"></progress>
+<p style="margin-top:12px">Escúchalo y elige lo que dijiste. Lo marcado es lo que cambia; las mayúsculas y la puntuación no cuentan. Si ninguna es exacta, corrige el texto de abajo.</p>
+<audio id="audio" controls></audio><div id="options"></div>
+<textarea id="text" aria-label="Lo que dijiste"></textarea>
+<div class="buttons"><button class="main" id="save">Guardar y seguir</button><button id="unclear">No se entiende</button><button id="back">Anterior</button><button id="end">Dejarlo aquí</button></div></section>
+<section id="bye" hidden><h1>Guardado</h1><p id="left"></p></section><div id="error" role="alert"></div>
+<script>
+const $=i=>document.getElementById(i),token=new URLSearchParams(location.search).get("t");
+const call=async(path,body)=>{const r=await fetch(path,{method:body===undefined?"GET":"POST",body,headers:{"X-Token":token}});
+  const j=await r.json();if(!r.ok)throw Error(j.error);return j};
+const guard=f=>async(...a)=>{$("error").textContent="";try{await f(...a)}catch(e){$("error").textContent=e.message}};
+const plain=w=>w.toLowerCase().replace(/[^\p{L}\p{N}_']/gu,"");
+let items=[],at=0,before=0;
+// Words of `a` that aren't in the longest run of words it shares, in order, with `b`.
+function changed(a,b){const t=Array.from({length:a.length+1},()=>new Uint16Array(b.length+1));
+  for(let i=a.length-1;i>=0;i--)for(let j=b.length-1;j>=0;j--)t[i][j]=a[i]===b[j]?t[i+1][j+1]+1:Math.max(t[i+1][j],t[i][j+1]);
+  const out=new Set();let i=0,j=0;while(i<a.length){if(j<b.length&&a[i]===b[j]){i++;j++}else if(j<b.length&&t[i][j+1]>=t[i+1][j])j++;else out.add(i++)}return out}
+async function show(){if(at>=items.length)return $("end").click();const it=items[at];$("item").hidden=false;
+  $("count").textContent=`Dictado ${before+at+1} de ${before+items.length}`;$("bar").max=before+items.length;$("bar").value=before+at;$("text").value="";$("options").replaceChildren();$("back").disabled=!at;
+  const words=it.options.map(o=>o.split(/\s+/).filter(Boolean)),keys=words.map(l=>l.map(plain));
+  it.options.forEach((o,n)=>{const b=document.createElement("button");b.className="option";b.setAttribute("aria-pressed","false");
+    const diff=new Set();keys.forEach((k,m)=>{if(m!==n)changed(keys[n],k).forEach(i=>diff.add(i))});
+    words[n].forEach((w,i)=>{const e=document.createElement(diff.has(i)&&keys[n][i]?"mark":"span");e.textContent=w;b.append(e," ")});
+    b.onclick=()=>{$("text").value=o;document.querySelectorAll(".option").forEach(x=>x.setAttribute("aria-pressed",x===b))};$("options").append(b)});
+  const r=await fetch("/audio/"+it.id,{headers:{"X-Token":token}});if(!r.ok)throw Error("No se pudo leer el audio.");
+  URL.revokeObjectURL($("audio").src);$("audio").src=URL.createObjectURL(await r.blob());$("audio").play().catch(()=>{})}
+const verdict=async text=>{await call("/verdict",JSON.stringify({item:items[at].id,text}));items[at].done=true;at++;await show()};
+$("save").onclick=guard(async()=>{const t=$("text").value.trim();if(!t)throw Error("Elige una opción o escribe lo que dijiste.");await verdict(t)});
+$("unclear").onclick=guard(()=>verdict(null));$("back").onclick=guard(async()=>{if(at){at--;await show()}});
+$("end").onclick=guard(async()=>{$("audio").pause();await call("/finish","");$("item").hidden=true;$("bye").hidden=false;
+  const n=items.filter(i=>!i.done).length;$("left").textContent=n?`Quedan ${n} por revisar. Puedes abrirlo otra vez cuando quieras.`:"Has revisado todos. Ya puedes cerrar la página."});
+guard(async()=>{const all=(await call("/state")).items;items=all.filter(i=>!i.done);before=all.length-items.length;await show()})();
+</script></body></html>

@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy: Musita</title>
+<meta name="description" content="What Musita keeps on your Mac, when it uses the internet, and how to delete everything.">
+<link rel="canonical" href="https://taguirrer.github.io/musita/privacy/">
+<link rel="alternate" hreflang="es" href="https://taguirrer.github.io/musita/es/privacidad/">
+<link rel="icon" href="../img/icon.png">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<header class="page top">
+  <a class="name" href="../"><img src="../img/icon.png" alt="" width="36" height="36">Musita</a>
+  <a href="../es/privacidad/" lang="es" hreflang="es">Español</a>
+</header>
+<main class="page"><div class="text">
+  <h1>Privacy</h1>
+  <p class="lede">Your voice and your text are handled on your Mac. We receive nothing: there is no account, no server of ours and no statistics.</p>
+
+  <h2>When it uses the internet</h2>
+  <ul>
+    <li>To download the speech model you choose, from Hugging Face.</li>
+    <li>If you turn on “Learn my voice”, to download what training takes, from GitHub, the Python Package Index and Hugging Face.</li>
+    <li>To look for a new version every six hours and download it, from GitHub. Turn it off in Settings › General.</li>
+    <li>macOS may fetch from Apple, by itself, the language data that finds repeated words and, if you use its engine, the speech model for your language.</li>
+  </ul>
+  <p>As with any download, those sites see your IP address. Musita adds nothing about you or your Mac.</p>
+  <p>If you connect an assistant such as ChatGPT or Claude, in Settings › Privacy, the text it asks for goes to whoever runs that assistant. The audio doesn't. It is off until you turn it on.</p>
+
+  <h2>What it keeps on your Mac</h2>
+  <div class="scroll"><table>
+    <tbody>
+      <tr><th scope="row">Dictations</th><td>Their text, for as long as you choose: for good, 30 days, 24 hours or not at all. Settings › Privacy.</td></tr>
+      <tr><th scope="row">What you copy</th><td>For the same time. What password managers mark as secret is skipped. It can be turned off there too.</td></tr>
+      <tr><th scope="row">Your voice</th><td>Not saved, unless you turn on “Keep my voice for training” in Settings › Learning. Then it is encrypted, left out of Time Machine, and deleted after 14 days or when you turn it off.</td></tr>
+      <tr><th scope="row">Corrections</th><td>The pairs of words you fixed by hand, if you let it paste for you.</td></tr>
+      <tr><th scope="row">Logs</th><td>Times and errors, never what you said. In <code>~/Library/Logs</code>, in files that start with Musita.</td></tr>
+    </tbody>
+  </table></div>
+  <p>All but the logs is in <code>~/Library/Application Support/Musita</code>. Only your user can read the history.</p>
+
+  <h2>What the permissions are for</h2>
+  <ul>
+    <li><strong>Microphone:</strong> open while you dictate or record a meeting, and while Settings shows its level.</li>
+    <li><strong>System audio:</strong> only during a meeting, to hear the others in the call. Tell them you are recording: in many places the law asks for it.</li>
+    <li><strong>Control of other apps</strong> (optional): to paste for you, and to read the field you dictate in and the names in its window. That text isn't saved, and password fields are never read.</li>
+  </ul>
+
+  <h2>How to delete everything</h2>
+  <p>Quit Musita, drag it to the Trash and delete <code>~/Library/Application Support/Musita</code>. With Homebrew, <code>brew uninstall --zap musita</code> does both.</p>
+
+  <h2>This website</h2>
+  <p>It has no cookies and doesn't count visits. GitHub hosts it, and keeps the IP addresses of its visitors for security.</p>
+  <p>Questions, or something here that isn't so? <a href="https://github.com/taguirrer/musita/issues">Tell us on GitHub</a>.</p>
+</div></main>
+<footer class="page foot"><nav aria-label="More"><a href="../">Musita</a><a href="https://github.com/taguirrer/musita">Source code</a></nav></footer>
+</body>
+</html>
