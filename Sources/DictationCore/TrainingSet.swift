@@ -21,8 +21,6 @@ public struct TrainingSet {
     /// time and taught nothing (training/spike).
     public static let longest = 30.0
     static let shortest = 0.5
-    /// The languages the exam can tell the model hasn't got worse at, so the only ones trained in.
-    public static let languages = ["es", "en"]
     /// The newest this many, so a night is enough.
     static let mostToStudy = 400, mostToExamine = 80
 
@@ -47,16 +45,17 @@ public struct TrainingSet {
     }
 
     /// - Parameters:
+    ///   - languages: those the engine is taught in; dictations in another are left out.
     ///   - notes: the pronunciations noted from the user's fixes.
     ///   - everyday: those of the words given that are everyday ones.
     ///   - misspelt: those that are an everyday one typed without its accent.
-    public init(_ candidates: [Candidate], notes: [LearnedPair], everyday: (Set<String>) -> Set<String> = { _ in [] },
+    public init(_ candidates: [Candidate], languages: [String], notes: [LearnedPair], everyday: (Set<String>) -> Set<String> = { _ in [] },
                 misspelt: (Set<String>) -> Set<String> = { _ in [] }) {
         let noted = notes.filter { $0.kind == .noted }
         let usable = candidates.filter { candidate in
             let sample = candidate.sample
             return sample.doubtful != true && candidate.seconds >= Self.shortest
-                && (sample.practiced == true || Self.languages.contains(Self.language(of: sample)))
+                && (sample.practiced == true || languages.contains(Self.language(of: sample, among: languages)))
         }
         let fixedWords = Set(usable.flatMap { $0.sample.fixes.flatMap { EditDiff.words($0.meant) } })
         let typos = misspelt(fixedWords), ordinary = everyday(fixedWords)
@@ -101,7 +100,7 @@ public struct TrainingSet {
 
     /// The one asked for or, if it was left to the engine, the one the text is in. A text too
     /// short to tell is taken to be in the first of `languages`.
-    static func language(of sample: VoiceSample) -> String {
+    static func language(of sample: VoiceSample, among languages: [String]) -> String {
         if let language = sample.language { return language }
         let recognizer = NLLanguageRecognizer()
         recognizer.languageConstraints = LanguageGuard.offered.map { NLLanguage($0) }

@@ -27,9 +27,11 @@ if let flag = CommandLine.arguments.firstIndex(of: "--summarize"), CommandLine.a
 // The app runs itself like this to mark a model trained on the user's voice: see `Examiner`.
 if CommandLine.arguments.contains("--examine") { Examiner.run() }
 
-// `Musita --train <folder>` tries a night's training there, changing nothing: see `NightTrial`.
+// `Musita --train <folder>` tries a night's training there, changing nothing, with the chosen engine
+// or, after the folder, `cohere` or `whisper`: see `NightTrial`.
 if let flag = CommandLine.arguments.firstIndex(of: "--train"), CommandLine.arguments.count > flag + 1 {
-    NightTrial.run(in: URL(fileURLWithPath: CommandLine.arguments[flag + 1]))
+    let named = CommandLine.arguments.dropFirst(flag + 2).first.flatMap(TeachableEngine.init(rawValue:))
+    NightTrial.run(in: URL(fileURLWithPath: CommandLine.arguments[flag + 1]), named ?? Settings.teachable ?? .cohere)
 }
 
 Installation.quitUnlessInstalled()

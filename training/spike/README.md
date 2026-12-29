@@ -24,6 +24,7 @@ adapters/, results/            what the runs write
 | `user_spike.py` | cross-validated: does training on the user's dictations help? Writes numbers only |
 | `lab.py`, `lab_import.py`, `lab_run.py` | does reading sentences with the missed words teach them? Pages to record and to judge blind, and the run |
 | `lab_checks.py` | on the same data: training from the installed model, in batches as audio is deleted, and Whisper |
+| `whisper_recipes.py` | which gentler recipe teaches Whisper the voice without making it worse at Spanish, English and Catalan |
 | `when_idle.sh` | runs a command once the Mac is idle and plugged in, and stops it when someone comes back |
 | `pieces.py` | cuts dictations over 30 s into pieces to train on, each with its part of the text |
 | `long_spike.py` | compares training with and without the dictations over 30 s; goes on after a stop |

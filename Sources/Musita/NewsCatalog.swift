@@ -9,8 +9,8 @@ enum NewsCatalog {
         let learnsVoice = NewsRelease(id: "2026-12-learn-voice", title: tr("Aprende cómo hablas", "It learns how you speak"), steps: [
             NewsStep(symbol: "moon.zzz",
                      title: tr("Aprender mi voz", "Learn my voice"),
-                     body: tr("Mientras no usas el Mac, Musita entrena Cohere con tus dictados. Usa el modelo nuevo solo si se equivoca menos contigo, y borra el audio del que aprendió. Actívalo en Ajustes.",
-                              "While you aren't using the Mac, Musita trains Cohere on your dictations. It uses the new model only if it makes fewer mistakes with you, and deletes the audio it learned from. Turn it on in Settings."),
+                     body: tr("Mientras no usas el Mac, Musita entrena Cohere o Whisper con tus dictados. Usa el modelo nuevo solo si se equivoca menos contigo, y borra el audio del que aprendió. Actívalo en Ajustes.",
+                              "While you aren't using the Mac, Musita trains Cohere or Whisper on your dictations. It uses the new model only if it makes fewer mistakes with you, and deletes the audio it learned from. Turn it on in Settings."),
                      action: .openLearningSettings),
         ])
         let practice = NewsRelease(id: "2026-12-practice", title: tr("Enséñale tus palabras", "Teach it your words"), steps: [
@@ -20,7 +20,16 @@ enum NewsCatalog {
                               "In Dictionary, press Practise next to a word you keep fixing and read five sentences. Once the model gets it right, it says “learned”. It needs “Learn my voice”, in Settings."),
                      action: .openLearningSettings),
         ])
-        return (NightTraining.isPossible ? [practice, learnsVoice] : []) + [
+        let withWhisper = NewsRelease(id: "2026-12-learn-whisper", title: tr("Whisper también aprende", "Whisper learns too"), steps: [
+            NewsStep(symbol: "moon.zzz",
+                     title: tr("Aprender mi voz, con Whisper", "Learn my voice, with Whisper"),
+                     body: tr("Mientras no usas el Mac, Musita entrena Whisper turbo con tus dictados, también en catalán. Usa el modelo nuevo solo si acierta más contigo. Actívalo en Ajustes.",
+                              "While you aren't using the Mac, Musita trains Whisper turbo on your dictations, Catalan ones too. It uses the new model only if it gets you right more often. Turn it on in Settings."),
+                     action: .openLearningSettings),
+        ])
+        // Whoever dictates with another engine has nothing to do with it.
+        let learning = Settings.teachable == .whisper ? [withWhisper, practice, learnsVoice] : [practice, learnsVoice]
+        return (NightTraining.isPossible ? learning : []) + [
             NewsRelease(id: "2026-12-corrections", title: tr("Corrígete al hablar", "Correct yourself aloud"), steps: [
                 NewsStep(symbol: "arrow.uturn.backward",
                          title: tr("Se queda lo último", "The last one stays"),

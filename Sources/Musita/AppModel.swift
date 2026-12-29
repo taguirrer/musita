@@ -202,7 +202,7 @@ final class AppModel: ObservableObject {
         let kept = controller.voiceUsage()
         if voice != kept { voice = kept }
         refreshAdvice()
-        let pairs = controller.learned.pairs.filter { $0.kind != .ignored }
+        let pairs = controller.learned.pairs.filter { $0.kind != .ignored }.map { $0.seen(with: training.engine) }
         if learned != pairs { learned = pairs }
         let ids = pairs.isEmpty ? [] : controller.voiceIDs()
         if recordings != ids { recordings = ids }
@@ -541,7 +541,7 @@ final class AppModel: ObservableObject {
     @Published private(set) var practice: PracticeSession?
 
     /// Whether there is anything to gain by reading aloud: a Mac that can train, and a language it trains in.
-    var canPractise: Bool { isPreview || (NightTraining.isPossible && PracticeSession.language != nil) }
+    var canPractise: Bool { isPreview || (NightTraining.isPossible && PracticeSession.language(for: training.engine) != nil) }
 
     func practise(_ pair: LearnedPair) {
         guard !isPreview else { return }

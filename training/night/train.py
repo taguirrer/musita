@@ -1,14 +1,17 @@
-"""Teaches Cohere Transcribe how the user speaks, from their own dictations. Musita starts it at
+"""Teaches Cohere Transcribe or Whisper how the user speaks, from their own dictations. Musita starts it at
 night (see Sources/Musita/NightRun.swift), and nothing else has to.
 
 On its input it gets blocks, each a 32-bit little-endian length and that much JSON. The first says
 where things are:
 
+    engine    "cohere" or "whisper": what differs between them is in cohere.py and whisper.py
+    languages the ones it is taught in
     model     folder with the model's description, from prepare.py
     speech    folder with the sentences read by others, from prepare.py
-    original  the GGUF the app downloaded, which is never changed
+    original  the model the app downloaded, which is never changed
     adapter   what was learned on earlier nights, to go on from; may be missing
-    out       folder for what comes out: tuned.gguf and adapter.safetensors
+    tuned     where to write the new model
+    learned   and its adapter
     automatic whether the user lets the model tell the language, which is asked for differently
 
 Each of the rest is a dictation: its text, its language if it was chosen, and how many samples
@@ -21,6 +24,7 @@ They are kept, so each night goes on from the last with no loss, and added to th
 weights, never to the last result's, so rounding doesn't pile up.
 """
 
+import importlib
 import json
 import math
 import os
@@ -33,11 +37,7 @@ import traceback
 from pathlib import Path
 
 RATE = 16000
-MODE = "clean"  # as dictation wants it: no fillers
-TARGETS = (r".*\.(encoder|decoder)\.layers\.\d+\.(self_attn|encoder_attn)\.(q|k|v|o)_proj"
-           r"|.*\.decoder\.layers\.\d+\.mlp\.(gate|up|down)_proj")
-# Measured on a real voice in training/spike: see its README.
-RANK, RATE_OF_LEARNING, EPOCHS, BATCH, AT_ONCE = 16, 1e-4, 4, 8, 2
+RANK, BATCH, AT_ONCE = 16, 8, 2
 
 
 def say(**what):
@@ -71,20 +71,20 @@ def blocks(source):
         yield block, numpy.frombuffer(exactly(2 * block.get("samples", 0)), "<i2").astype("float32") / 32767
 
 
-def study(folder, automatic):
+def study(folder, languages):
     """The sentences read by others that are mixed in, so what the model knew isn't lost."""
     import numpy
 
-    return [(numpy.fromfile(folder / s["file"], "<i2").astype("float32") / 32767, s["text"], None if automatic else s["language"])
-            for s in json.loads((folder / "sentences.json").read_text()) if s["use"] == "study"]
+    return [(numpy.fromfile(folder / s["file"], "<i2").astype("float32") / 32767, s["text"], s["language"])
+            for s in json.loads((folder / "sentences.json").read_text()) if s["use"] == "study" and s["language"] in languages]
 
 
-def adapt(model):
+def adapt(model, targets):
     from peft import LoraConfig, get_peft_model
 
     model.gradient_checkpointing_enable()
     model.enable_input_require_grads()
-    model = get_peft_model(model, LoraConfig(r=RANK, lora_alpha=2 * RANK, lora_dropout=0.05, target_modules=TARGETS))
+    model = get_peft_model(model, LoraConfig(r=RANK, lora_alpha=2 * RANK, lora_dropout=0.05, target_modules=targets))
     for p in model.parameters():
         if p.requires_grad:
             p.data = p.data.float()  # the adapter learns in 32 bits; the model stays in 16
@@ -115,36 +115,26 @@ def save(model, path):
     save_file({n: p.detach().cpu().contiguous() for n, p in adapter(model).items()}, path)
 
 
-def changes(model):
-    """What the adapter adds to each weight, worked out when it is asked for."""
+def changes(model, share):
+    """What the adapter adds to each weight, or that share of it, worked out when it is asked for."""
     import torch
 
     def added(module):
         with torch.no_grad():
             a, b = (m["default"].weight.float().cpu() for m in (module.lora_A, module.lora_B))
-            return (b @ a * module.scaling["default"]).numpy()
+            return (b @ a * module.scaling["default"] * share).numpy()
 
     prefix = "base_model.model."
     return {f"{name.removeprefix(prefix)}.weight": (lambda module=module: added(module))
             for name, module in model.named_modules() if hasattr(module, "lora_A") and "default" in module.lora_A}
 
 
-def train(model, processor, data, device):
+def train(model, kind, teacher, data):
     import torch
 
-    def inputs(part):
-        prompts = [processor.apply_transcription_request([a], language=language, transcript_mode=MODE, tokenize=False)
-                   for a, _, language in part]
-        prompts = [p[0] if isinstance(p, list) else p for p in prompts]
-        texts = [p + text + "<|endoftext|>" for p, (_, text, _) in zip(prompts, part)]
-        made = processor(audio=[a for a, _, _ in part], text=texts, output_labels=True, return_tensors="pt")
-        made.pop("audio_chunk_index", None)
-        return {k: v.to(device, dtype=torch.bfloat16) if v.is_floating_point() else v.to(device)
-                for k, v in made.items() if isinstance(v, torch.Tensor)}
-
     parameters = list(adapter(model).values())
-    optimizer = torch.optim.AdamW(parameters, lr=RATE_OF_LEARNING, weight_decay=0.01)
-    steps = math.ceil(len(data) / BATCH) * EPOCHS
+    optimizer = torch.optim.AdamW(parameters, lr=kind.RATE_OF_LEARNING, weight_decay=0.01)
+    steps = math.ceil(len(data) / BATCH) * kind.EPOCHS
     warmup = max(1, steps // 10)
     schedule = torch.optim.lr_scheduler.LambdaLR(
         optimizer, lambda s: min(1.0, (s + 1) / warmup) * max(0.0, (steps - s) / max(1, steps - warmup)))
@@ -154,7 +144,8 @@ def train(model, processor, data, device):
         if isinstance(module, torch.nn.modules.batchnorm._BatchNorm):
             module.eval()
     data = list(data)
-    for epoch in range(EPOCHS):
+    done = 0
+    for epoch in range(kind.EPOCHS):
         random.shuffle(data)
         total = 0.0
         for i in range(0, len(data), BATCH):
@@ -162,15 +153,17 @@ def train(model, processor, data, device):
             optimizer.zero_grad()
             for j in range(0, len(batch), AT_ONCE):
                 part = batch[j:j + AT_ONCE]
-                loss = model(**inputs(part)).loss * len(part) / len(batch)
+                loss = teacher.loss(model, part) * len(part) / len(batch)
                 loss.backward()
                 total += loss.item() * len(batch)
             torch.nn.utils.clip_grad_norm_(parameters, 1.0)
             optimizer.step()
             schedule.step()
+            done += 1
+            say(progress=round(done / steps, 3))
         if not math.isfinite(total):
             raise ArithmeticError("the training went astray")
-        say(epoch=epoch + 1, of=EPOCHS, loss=round(total / len(data), 4))
+        say(epoch=epoch + 1, of=kind.EPOCHS, loss=round(total / len(data), 4))
 
 
 def main():
@@ -178,23 +171,23 @@ def main():
     job, _ = next(source)
     mine = [(audio, block["text"], block.get("language")) for block, audio in source]
     import torch
-    from transformers import AutoProcessor
 
-    import weights
-
+    kind = importlib.import_module(job["engine"])
     torch.manual_seed(0)
     random.seed(0)
     device = "mps"
-    out = Path(job["out"])
-    model = adapt(weights.load(job["model"], job["original"], device))
+    teacher = kind.Teacher(job["model"], job["languages"], job["automatic"], device)
+    model = kind.load(job["model"], job["original"], device)
+    data = teacher.ready(model, study(Path(job["speech"]), job["languages"]) + mine)
+    model = adapt(model, kind.TARGETS)
     if job.get("adapter"):
         restore(model, job["adapter"])
     say(dictations=len(mine), minutes=round(sum(len(a) for a, _, _ in mine) / RATE / 60, 1))
     started = time.time()
-    train(model, AutoProcessor.from_pretrained(job["model"]), study(Path(job["speech"]), job["automatic"]) + mine, device)
+    train(model, kind, teacher, data)
     say(trained=round(time.time() - started))
-    save(model, out / "adapter.safetensors")
-    weights.write(job["original"], changes(model), out / "tuned.gguf")
+    save(model, job["learned"])
+    kind.write(job["original"], changes(model, kind.SHARE), job["tuned"])
     say(done=True)
 
 

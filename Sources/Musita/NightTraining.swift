@@ -2,11 +2,13 @@ import DictationCore
 import Engines
 import Foundation
 
-/// Teaches Cohere Transcribe how the user speaks while nobody uses the Mac, if they turned it on:
+/// Teaches the engine the user dictates with, Cohere Transcribe or Whisper large-v3-turbo, how they
+/// speak while nobody uses the Mac, if they turned it on:
 /// waits for the right moment, runs `NightRun` with the app's own engine out of memory, and stops
 /// it at once when someone comes back. The new model is used only if it did better in the exam;
 /// then the dictations it learned from are deleted. The one that was downloaded is never touched,
-/// so there is always a way back to it.
+/// so there is always a way back to it. Each engine learns on its own, and keeps what it has
+/// learned when the user changes to the other.
 ///
 /// Main thread only.
 final class NightTraining: ObservableObject {
@@ -23,14 +25,20 @@ final class NightTraining: ObservableObject {
     }
 
     @Published private(set) var phase = Phase.off
-    @Published private(set) var log: TrainingLog
+    /// The one being taught: the last loaded that can be.
+    @Published private(set) var engine: TeachableEngine
+    @Published private var logs: [TeachableEngine: TrainingLog]
+    private(set) var log: TrainingLog {
+        get { logs[engine] ?? TrainingLog() }
+        set { logs[engine] = newValue }
+    }
 
     /// What it needs of the app.
     struct App {
         /// Dictating, in a meeting or in a chat.
         var isBusy: () -> Bool
-        /// Cohere Transcribe is loaded, and so what the user dictates with.
-        var usesCohere: () -> Bool
+        /// What the user dictates with, if it is loaded and can be taught.
+        var engine: () -> TeachableEngine?
         /// Lets go of every engine, then calls back.
         var letGo: (@escaping () -> Void) -> Void
         /// Loads them again.
@@ -38,13 +46,14 @@ final class NightTraining: ObservableObject {
         /// Deletes these recordings.
         var forget: ([UUID]) -> Void
         var notes: () -> [LearnedPair]
-        /// How the model in use did with each of the user's names; nil once it is the original.
-        var examined: ([(name: String, tally: Exam.Tally)]?) -> Void
+        /// The terms of the user's dictionary.
+        var vocabulary: () -> [String]
+        /// How the engine's model in use did with each of the user's names; nil once it is the original.
+        var examined: (TeachableEngine, [(name: String, tally: Exam.Tally)]?) -> Void
     }
 
     private let app: App
     private let voice: VoiceStore
-    private let folder = EngineLocator.trainingFolder
     private var pieces: TrainingPieces
     /// Fetching and deleting them, one after the other: they share a folder, and the user may turn
     /// this off and on again.
@@ -54,18 +63,20 @@ final class NightTraining: ObservableObject {
     /// Keeps the Mac from falling asleep.
     private var awake: NSObjectProtocol?
 
-    /// What the engine takes, which training can use.
-    private static let engineMemory: Int64 = 2_500_000_000
     private static let pace: (waiting: TimeInterval, running: TimeInterval) = (30, 1)
 
-    private var work: URL { folder.appendingPathComponent("New") }
-    private var stateURL: URL { folder.appendingPathComponent("State.json") }
+    private var folder: URL { EngineLocator.trainingFolder(of: engine) }
+    private var work: URL { Self.work(engine) }
+    private static func work(_ engine: TeachableEngine) -> URL { EngineLocator.trainingFolder(of: engine).appendingPathComponent("New") }
+    private static func state(_ engine: TeachableEngine) -> URL { EngineLocator.trainingFolder(of: engine).appendingPathComponent("State.json") }
 
-    init(voice: VoiceStore, app: App) {
+    /// - Parameter engine: the one the user has chosen, if it can be taught.
+    init(voice: VoiceStore, engine: TeachableEngine?, app: App) {
         self.voice = voice
         self.app = app
-        pieces = TrainingPieces(folder: folder.appendingPathComponent("Pieces"))
-        log = TrainingLog(contentsOf: folder.appendingPathComponent("State.json"))
+        self.engine = engine ?? .cohere
+        pieces = TrainingPieces(folder: EngineLocator.trainingFolder.appendingPathComponent("Pieces"))
+        logs = Dictionary(uniqueKeysWithValues: TeachableEngine.allCases.map { ($0, TrainingLog(contentsOf: Self.state($0))) })
     }
 
     /// Training is only offered where it fits: an Apple chip and 16 GB.
@@ -79,8 +90,15 @@ final class NightTraining: ObservableObject {
 
     var isRunning: Bool { run != nil }
 
-    /// The user's own model is the one in use, or would be with Cohere Transcribe chosen.
-    var hasLearned: Bool { (try? EngineLocator.originalCohereModel().get()).flatMap(EngineLocator.tunedModel) != nil }
+    /// The engine has a model of the user's own, which is the one in use with that engine chosen.
+    var hasLearned: Bool { EngineLocator.original(of: engine).flatMap(EngineLocator.tunedModel) != nil }
+
+    /// Another engine is loaded: from now on this is about it.
+    func follow(_ loaded: TeachableEngine?) {
+        // What is being trained or examined is still the other's.
+        guard run == nil, let loaded, loaded != engine else { return }
+        engine = loaded
+    }
 
     // MARK: On and off
 
@@ -130,7 +148,7 @@ final class NightTraining: ObservableObject {
     func stop() {
         halt()
         pieces.cancel()
-        dropNew()
+        dropAllNew()
         pieces.forget()
         piecesQueue.async { [pieces] in pieces.delete() }
         pieces = TrainingPieces(folder: pieces.folder)
@@ -140,7 +158,7 @@ final class NightTraining: ObservableObject {
     /// The recordings are gone, and with them what was being made of them.
     func voiceDeleted() {
         run?.stop()
-        dropNew()
+        dropAllNew()
     }
 
     /// Back to the model that was downloaded. Voice from now on can teach it again.
@@ -150,8 +168,8 @@ final class NightTraining: ObservableObject {
         try? FileManager.default.removeItem(at: folder.appendingPathComponent("Mine"))
         log.forget()
         save()
-        app.examined(nil)
-        Log.write("training: back to the original model")
+        app.examined(engine, nil)
+        Log.write("training: \(engine.rawValue) is back to the original model")
         if run == nil { app.comeBack() }
     }
 
@@ -184,9 +202,9 @@ final class NightTraining: ObservableObject {
             }
             return
         }
-        guard app.usesCohere(), !EngineLocator.leavesTunedAside, pieces.isReady, let original = try? EngineLocator.originalCohereModel().get() else {
-            return wait(nil)
-        }
+        guard let loaded = app.engine(), !EngineLocator.leavesTunedAside.contains(loaded), pieces.isReady,
+              let original = EngineLocator.original(of: loaded) else { return wait(nil) }
+        follow(loaded)
         if let date = log.notBefore, date > Date() { return wait(nil) }
         // Another original: what was half done was for the one before.
         if log.original != original.lastPathComponent, log.pending != nil || log.original != nil { startOver() }
@@ -194,7 +212,7 @@ final class NightTraining: ObservableObject {
         if log.pending == nil, minutes < TrainingLog.minutesNeeded {
             return wait(.voice(Int(minutes), of: Int(TrainingLog.minutesNeeded)))
         }
-        let now = MacState.conditions(busy: app.isBusy(), givesBack: Self.engineMemory)
+        let now = MacState.conditions(busy: app.isBusy(), givesBack: engine.memory)
         if let why = now.toStart { return wait(why, awake: now.worthStayingAwake) }
         begin(original)
     }
@@ -219,11 +237,11 @@ final class NightTraining: ObservableObject {
     private func begin(_ original: URL) {
         let current = EngineLocator.tunedModel(of: original)
         let adapter = NightRun.adapter(in: folder.appendingPathComponent("Mine"))
-        let places = NightRun.Places(pieces: pieces, voice: voice, work: work, original: original, current: current,
+        let places = NightRun.Places(engine: engine, pieces: pieces, voice: voice, work: work, original: original, current: current,
                                      adapter: current != nil && FileManager.default.fileExists(atPath: adapter.path) ? adapter : nil)
-        let run = NightRun(places, language: Settings.language)
+        let run = NightRun(places, language: Settings.language, vocabulary: app.vocabulary())
         self.run = run
-        let pending = FileManager.default.fileExists(atPath: NightRun.model(in: work).path) ? log.pending : nil
+        let pending = FileManager.default.fileExists(atPath: NightRun.model(in: work, of: original).path) ? log.pending : nil
         let notes = app.notes()
         phase = pending == nil ? .training(0) : .examining
         stayAwake(true)
@@ -288,7 +306,7 @@ final class NightTraining: ObservableObject {
         let isOwn = accepted || hasLearned
         log.original = isOwn ? original.lastPathComponent : nil
         // The original getting a name right isn't something learned.
-        if isOwn { app.examined(Array(zip(outcome.names, (accepted ? outcome.trained : outcome.current).names)).map { (name: $0, tally: $1) }) }
+        if isOwn { app.examined(engine, Array(zip(outcome.names, (accepted ? outcome.trained : outcome.current).names)).map { (name: $0, tally: $1) }) }
         log.upTo = made.upTo
         log.add(TrainingLog.Night(date: Date(), dictations: made.studied.count, minutes: made.minutes,
                                   before: outcome.current.own, after: outcome.trained.own, accepted: accepted))
@@ -309,9 +327,10 @@ final class NightTraining: ObservableObject {
     /// Puts the new model where the engine looks for it.
     private func adopt(_ original: URL) throws {
         let fm = FileManager.default
-        let place = EngineLocator.tunedPlace(of: original), mine = place.deletingLastPathComponent()
+        guard let place = EngineLocator.tunedPlace(of: original) else { throw POSIXError(.EINVAL) }
+        let mine = place.deletingLastPathComponent()
         try fm.createDirectory(at: mine, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        for (new, old) in [(NightRun.adapter(in: work), NightRun.adapter(in: mine)), (NightRun.model(in: work), place)] {
+        for (new, old) in [(NightRun.adapter(in: work), NightRun.adapter(in: mine)), (NightRun.model(in: work, of: original), place)] {
             guard rename(new.path, old.path) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
         }
     }
@@ -320,18 +339,24 @@ final class NightTraining: ObservableObject {
 
     /// Nothing of the training goes into Time Machine: it is large, and made from the voice.
     private func makeFolder() {
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        var folder = folder
+        var folder = EngineLocator.trainingFolder
+        for place in [folder, self.folder] {
+            try? FileManager.default.createDirectory(at: place, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        }
         var values = URLResourceValues()
         values.isExcludedFromBackup = true
         try? folder.setResourceValues(values)
     }
 
-    private func dropNew() {
-        try? FileManager.default.removeItem(at: work)
-        guard log.pending != nil else { return }
-        log.pending = nil
-        save()
+    private func dropNew() { dropNew(of: engine) }
+
+    private func dropAllNew() { TeachableEngine.allCases.forEach(dropNew) }
+
+    private func dropNew(of engine: TeachableEngine) {
+        try? FileManager.default.removeItem(at: Self.work(engine))
+        guard logs[engine]?.pending != nil else { return }
+        logs[engine]?.pending = nil
+        save(engine)
     }
 
     /// The downloaded model is another version's: the user's own was made from the one before.
@@ -340,12 +365,14 @@ final class NightTraining: ObservableObject {
         try? FileManager.default.removeItem(at: folder.appendingPathComponent("Mine"))
         log.forget()
         save()
-        app.examined(nil)
+        app.examined(engine, nil)
     }
 
-    private func save() {
+    private func save() { save(engine) }
+
+    private func save(_ engine: TeachableEngine) {
         makeFolder()
-        do { try log.save(to: stateURL) } catch { Log.write("training: couldn't save its state: \(error.localizedDescription)") }
+        do { try logs[engine]?.save(to: Self.state(engine)) } catch { Log.write("training: couldn't save its state: \(error.localizedDescription)") }
     }
 
     /// Shows it as it would be, for `Snapshot`.

@@ -263,11 +263,21 @@ public struct LearnedPair: Codable, Identifiable, Equatable {
     /// How the user's own model did with it the last time it was examined on recordings it hadn't
     /// been trained on; nil if it hasn't been.
     public var result: Exam.Tally?
+    /// The engine that model is of; nil for Cohere Transcribe, which was once the only one.
+    public var resultOf: TeachableEngine?
     /// How many sentences with it have been read aloud.
     public var practiced = 0
 
     /// The model in use gets it right every time.
     public var isLearned: Bool { result.map { $0.said > 0 && $0.found == $0.said } ?? false }
+
+    /// As it is with `engine` in use: what another one has learned doesn't count.
+    public func seen(with engine: TeachableEngine) -> LearnedPair {
+        guard result != nil, resultOf ?? .cohere != engine else { return self }
+        var pair = self
+        pair.result = nil
+        return pair
+    }
 
     public init(heard: String, meant: String, kind: Kind = .noted, heardIsReal: Bool = false) {
         self.heard = heard
@@ -290,6 +300,7 @@ public struct LearnedPair: Codable, Identifiable, Equatable {
         lastSeen = try values.decode(Date.self, forKey: .lastSeen)
         recordings = try values.decodeIfPresent([UUID].self, forKey: .recordings) ?? []
         result = try values.decodeIfPresent(Exam.Tally.self, forKey: .result)
+        resultOf = try values.decodeIfPresent(TeachableEngine.self, forKey: .resultOf)
         practiced = try values.decodeIfPresent(Int.self, forKey: .practiced) ?? 0
     }
 }
@@ -399,17 +410,21 @@ public final class LearnedStore {
 
     /// Takes note of how the model now in use did with each name. One that wasn't said in the
     /// exam stays as it was.
-    public func examined(_ results: [(name: String, tally: Exam.Tally)]) {
+    public func examined(_ results: [(name: String, tally: Exam.Tally)], of engine: TeachableEngine) {
         for (name, tally) in results where tally.said > 0 {
-            for index in pairs.indices where Exam.words(pairs[index].meant) == Exam.words(name) { pairs[index].result = tally }
+            for index in pairs.indices where Exam.words(pairs[index].meant) == Exam.words(name) {
+                pairs[index].result = tally
+                pairs[index].resultOf = engine
+            }
         }
         save()
     }
 
-    /// The original model is back: nothing is learned.
-    public func unlearned() {
-        guard pairs.contains(where: { $0.result != nil }) else { return }
-        for index in pairs.indices { pairs[index].result = nil }
+    /// The engine's original model is back: nothing is learned.
+    public func unlearned(by engine: TeachableEngine) {
+        let learned = pairs.indices.filter { pairs[$0].seen(with: engine).result != nil }
+        guard !learned.isEmpty else { return }
+        for index in learned { pairs[index].result = nil }
         save()
     }
 

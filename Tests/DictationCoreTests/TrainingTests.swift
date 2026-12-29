@@ -43,7 +43,24 @@ import Testing
     }
 }
 
+@Suite struct TeachableEngineTests {
+    @Test func isToldByItsModelFile() {
+        #expect(TeachableEngine(modelFile: "cohere-transcribe-2.0-Q8_0.gguf") == .cohere)
+        #expect(TeachableEngine(modelFile: "ggml-large-v3-turbo.bin") == .whisper)
+        for other in ["ggml-large-v3.bin", "ggml-base.bin", "ggml-large-v3-turbo-q5_0.bin", "canary-1b-v2-Q8_0.gguf"] {
+            #expect(TeachableEngine(modelFile: other) == nil, "\(other)")
+        }
+    }
+
+    /// The names `train.py` and `prepare.py` know.
+    @Test func isNamedAsPythonExpects() {
+        #expect(TeachableEngine.allCases.map(\.rawValue) == ["cohere", "whisper"])
+    }
+}
+
 @Suite struct TrainingSetTests {
+    private let both = TeachableEngine.cohere.languages
+
     /// An id that is for the exam, or that isn't.
     private func id(exam: Bool) -> UUID {
         while true {
@@ -66,7 +83,7 @@ import Testing
         let share = Double(ids.filter(TrainingSet.isForExam).count) / 5000
         #expect(abs(share - 0.2) < 0.03)
         #expect(ids.map(TrainingSet.isForExam) == ids.map(TrainingSet.isForExam))
-        let set = TrainingSet([candidate("para estudiar", exam: false), candidate("para el examen", exam: true)], notes: [])
+        let set = TrainingSet([candidate("para estudiar", exam: false), candidate("para el examen", exam: true)], languages: both, notes: [])
         #expect(set.study.map(\.text) == ["para estudiar"])
         #expect(set.exam.map(\.text) == ["para el examen"])
     }
@@ -82,14 +99,14 @@ import Testing
             candidate("¿…?"),
             candidate("la sesion de hoy") { $0.fixes = [Mishearing(heard: "sección", meant: "sesion")] },
             candidate("este sí"),
-        ], notes: [], misspelt: { $0.filter { $0 == "sesion" } })
+        ], languages: both, notes: [], misspelt: { $0.filter { $0 == "sesion" } })
         #expect(set.study.map(\.text) == ["este sí"])
         #expect(abs(set.studySeconds - 5) < 0.01)
     }
 
     /// They teach nothing, but whether they are heard well still counts.
     @Test func longOnesAreExamined() {
-        #expect(TrainingSet([candidate("largo", seconds: 40, exam: true)], notes: []).exam.count == 1)
+        #expect(TrainingSet([candidate("largo", seconds: 40, exam: true)], languages: both, notes: []).exam.count == 1)
     }
 
     @Test func detectsTheLanguageWhenItWasLeftToTheEngine() {
@@ -97,16 +114,23 @@ import Testing
             candidate("Je voudrais savoir si vous avez reçu la facture du mois dernier", language: nil),
             candidate("Quería saber si habéis recibido la factura del mes pasado", language: nil),
             candidate("I would like to know whether you got last month's invoice", language: nil),
-        ], notes: [])
+        ], languages: both, notes: [])
         #expect(set.study.count == 2)
         #expect(set.study.map(\.language) == [nil, nil])
+    }
+
+    @Test func catalanIsForWhisperOnly() {
+        let dictations = [candidate("bon dia a tothom", language: "ca"), candidate("buenos días a todos", language: "es"),
+                          candidate("Voldria saber si heu rebut la factura del mes passat, que encara no m'ha arribat", language: nil)]
+        #expect(TrainingSet(dictations, languages: TeachableEngine.cohere.languages, notes: []).study.map(\.language) == ["es"])
+        #expect(TrainingSet(dictations, languages: TeachableEngine.whisper.languages, notes: []).study.count == 3)
     }
 
     @Test func putsRightTheWordsNoted() {
         var ignored = LearnedPair(heard: "hola", meant: "Lola")
         ignored.kind = .ignored
         let notes = [LearnedPair(heard: "Javespot", meant: "HubSpot"), LearnedPair(heard: "Matías", meant: "Mathieu", heardIsReal: true), ignored]
-        let set = TrainingSet([candidate("hola, abre javespot\ny llama a Matías. Javespots no")], notes: notes)
+        let set = TrainingSet([candidate("hola, abre javespot\ny llama a Matías. Javespots no")], languages: both, notes: notes)
         #expect(set.study.map(\.text) == ["hola, abre HubSpot y llama a Matías. Javespots no"])
         #expect(set.names == ["HubSpot", "Mathieu"])
     }
@@ -114,7 +138,7 @@ import Testing
     @Test func namesAreTheNotedAndTheFixedOnce() {
         let set = TrainingSet([candidate("con Chargebee") { $0.fixes = [Mishearing(heard: "charge bee", meant: "Chargebee")] },
                                candidate("con chargebee") { $0.fixes = [Mishearing(heard: "Charge B", meant: "chargebee")] }],
-                              notes: [LearnedPair(heard: "Javespot", meant: "HubSpot")])
+                              languages: both, notes: [LearnedPair(heard: "Javespot", meant: "HubSpot")])
         #expect(set.names == ["HubSpot", "Chargebee"])
     }
 
@@ -122,14 +146,14 @@ import Testing
     @Test func anEverydayWordFixedIsNoName() {
         let set = TrainingSet([candidate("las cuentas") { $0.fixes = [Mishearing(heard: "cuenta", meant: "cuentas")] },
                                candidate("en Punta Alta") { $0.fixes = [Mishearing(heard: "puntal", meant: "Punta Alta")] }],
-                              notes: [], everyday: { $0.filter { ["cuentas", "Punta"].contains($0) } })
+                              languages: both, notes: [], everyday: { $0.filter { ["cuentas", "Punta"].contains($0) } })
         #expect(set.names == ["Punta Alta"])
         #expect(set.study.count == 2)
     }
 
     @Test func keepsTheNewest() {
         let old = candidate("la primera") { $0.date = Date(timeIntervalSinceNow: -9000) }
-        let set = TrainingSet((0..<TrainingSet.mostToStudy).map { candidate("dictado \($0)") } + [old], notes: [])
+        let set = TrainingSet((0..<TrainingSet.mostToStudy).map { candidate("dictado \($0)") } + [old], languages: both, notes: [])
         #expect(set.study.count == TrainingSet.mostToStudy)
         #expect(!set.study.contains { $0.text == "la primera" })
     }
@@ -148,6 +172,10 @@ import Testing
     @Test func accentsCountAndPunctuationDoesnt() {
         #expect(Exam.Score(reference: "¿Qué tal?", heard: "que tal").errors == 1)
         #expect(Exam.Score(reference: "¿Qué tal?", heard: "qué, TAL").errors == 0)
+        // The apostrophe too, and in Catalan it joins two words.
+        #expect(Exam.words("Don’t") == ["don't"])
+        #expect(Exam.words("L’home d'Anna, m'ha dit") == ["l'", "home", "d'", "anna", "m'", "ha", "dit"])
+        #expect(Exam.words("d' l' x") == ["d'", "l'", "x"])
         // The same letter, written in two ways.
         #expect(Exam.words("cafe\u{301}") == Exam.words("café"))
     }

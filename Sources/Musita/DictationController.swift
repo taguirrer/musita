@@ -297,7 +297,8 @@ final class DictationController {
         let generation = loadGeneration
         engine = nil
         let choice = Settings.engine, whisperModel = Settings.whisperModel, language = Settings.language
-        let own = [.automatic, .cohere].contains(choice) ? (try? EngineLocator.originalCohereModel().get()).flatMap(EngineLocator.tunedModel) : nil
+        // The model trained on the user's voice, if it is what will be loaded.
+        let own = choice.original(whisperModel: whisperModel).flatMap(EngineLocator.tunedModel)
         let missing = ModelCatalog.missing(for: choice, language: language)
         downloads.cancel(engineFetch.filter { !missing.contains($0) })
         engineFetch = missing
@@ -329,6 +330,7 @@ final class DictationController {
                     // The choice changed again while this one loaded: the slot lets go of it.
                     guard generation == self.loadGeneration else { return }
                     self.engine = loaded
+                    self.training.follow(self.teachable)
                     self.status = .ready(engine: loaded.name)
                     if self.announceReady {
                         self.announceReady = false
@@ -343,10 +345,10 @@ final class DictationController {
                 Log.write("engine: \(error.localizedDescription)")
                 DispatchQueue.main.async {
                     guard generation == self.loadGeneration else { return }
-                    if own != nil {
+                    if let own, let engine = TeachableEngine(modelFile: own.lastPathComponent) {
                         // It loaded for its exam, so something has happened to it since.
                         Log.write("engine: back to the original model until the app opens again")
-                        EngineLocator.leavesTunedAside = true
+                        EngineLocator.leavesTunedAside.insert(engine)
                         return self.reloadEngine()
                     }
                     self.announceReady = false
@@ -1513,10 +1515,19 @@ final class DictationController {
 
     // MARK: Learning the voice
 
+    /// The engine loaded, if it can be taught.
+    private var teachable: TeachableEngine? {
+        switch engine {
+        case is TranscribeCppEngine: return .cohere
+        case let whisper as WhisperEngine: return TeachableEngine(modelFile: whisper.model.lastPathComponent)
+        default: return nil
+        }
+    }
+
     private func makeTraining() -> NightTraining {
-        NightTraining(voice: voice, app: NightTraining.App(
+        NightTraining(voice: voice, engine: Settings.teachable, app: NightTraining.App(
             isBusy: { [weak self] in self?.isBusy != false },
-            usesCohere: { [weak self] in self?.isEnabled == true && self?.engine is TranscribeCppEngine },
+            engine: { [weak self] in self?.isEnabled == true ? self?.teachable : nil },
             letGo: { [weak self] done in self?.lendMemory(done) },
             comeBack: { [weak self] in
                 guard let self, self.isEnabled else { return }
@@ -1533,9 +1544,10 @@ final class DictationController {
                 }
             },
             notes: { [weak self] in self?.learned.pairs ?? [] },
-            examined: { [weak self] results in
+            vocabulary: { PersonalDictionary(contentsOf: Settings.dictionaryURLs).vocabulary },
+            examined: { [weak self] engine, results in
                 guard let self else { return }
-                if let results { self.learned.examined(results) } else { self.learned.unlearned() }
+                if let results { self.learned.examined(results, of: engine) } else { self.learned.unlearned(by: engine) }
                 self.onChange()
             }))
     }
@@ -1573,7 +1585,7 @@ final class DictationController {
     /// `Settings.trainAtNight`.
     func practise(_ pair: LearnedPair) -> PracticeSession? {
         endPractice()
-        guard Settings.trainAtNight, let language = PracticeSession.language else { return nil }
+        guard Settings.trainAtNight, let language = PracticeSession.language(for: training.engine) else { return nil }
         practice = PracticeSession(pair, language: language, app: PracticeSession.App(
             obstacle: { [weak self] in
                 guard let self, self.isEnabled else { return tr("Musita está apagado", "Musita is off") }

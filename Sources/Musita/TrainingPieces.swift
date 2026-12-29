@@ -2,7 +2,7 @@ import DictationCore
 import Foundation
 
 /// What learning the user's voice needs and the app doesn't carry, about 1 GB fetched when the user
-/// turns it on: Python with the packages that train, the model's description and sentences
+/// turns it on: Python with the packages that train, the models' descriptions and sentences
 /// read by strangers (`training/night/prepare.py`). It lives in a folder of its own that nothing
 /// else on the Mac uses, and goes when they turn it off.
 ///
@@ -34,7 +34,8 @@ final class TrainingPieces {
     init(folder: URL) { self.folder = folder }
 
     var python: URL { folder.appendingPathComponent("env/bin/python") }
-    var model: URL { folder.appendingPathComponent("model") }
+    /// How an engine's model is put together.
+    func model(of engine: TeachableEngine) -> URL { folder.appendingPathComponent(engine.rawValue) }
     var speech: URL { folder.appendingPathComponent("speech") }
     private var ready: URL { folder.appendingPathComponent("ready") }
 

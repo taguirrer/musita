@@ -120,10 +120,15 @@ public enum Exam {
 
     // MARK: Words
 
-    /// Lower case, without punctuation. Accents stay: in Spanish they change words.
+    /// Lower case, without punctuation. Accents stay: in Spanish they change words. What Catalan
+    /// joins with an apostrophe are two words, or a name after one ("d'Anna") would never be found.
     public static func words(_ text: String) -> [String] {
-        String(text.lowercased().precomposedStringWithCanonicalMapping.map { $0.isLetter || $0.isNumber || $0 == "_" || $0 == "'" ? $0 : " " })
-            .split(separator: " ").map(String.init)
+        let plain = text.lowercased().precomposedStringWithCanonicalMapping.replacingOccurrences(of: "’", with: "'")
+        return String(plain.map { $0.isLetter || $0.isNumber || $0 == "_" || $0 == "'" ? $0 : " " }).split(separator: " ").flatMap { word in
+            let letters = Array(word)
+            guard letters.count > 2, letters[1] == "'", "dlmnst".contains(letters[0]) else { return [String(word)] }
+            return [String(letters[..<2]), String(letters[2...])]
+        }
     }
 
     /// How often a name, of one word or several, is in a text.

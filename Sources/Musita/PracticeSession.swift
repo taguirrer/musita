@@ -45,9 +45,9 @@ final class PracticeSession: ObservableObject {
 
     /// The language to read in: the one dictated in or, if it is detected, the interface's. Nil if
     /// it isn't one the engine is taught in.
-    static var language: String? {
+    static func language(for engine: TeachableEngine) -> String? {
         let language = Settings.language ?? tr("es", "en")
-        return TrainingSet.languages.contains(language) ? language : nil
+        return engine.languages.contains(language) ? language : nil
     }
 
     init(_ pair: LearnedPair, language: String, app: App) {

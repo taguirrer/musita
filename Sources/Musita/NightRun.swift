@@ -10,6 +10,7 @@ import Foundation
 /// The audio is decrypted here, in memory, and handed to the programs through a pipe.
 final class NightRun {
     struct Places {
+        var engine: TeachableEngine
         var pieces: TrainingPieces
         /// The kept dictations.
         var voice: VoiceStore
@@ -44,16 +45,20 @@ final class NightRun {
     private let places: Places
     /// The language chosen in Settings.
     private let language: String?
+    /// Terms of the dictionary, which Whisper is told to expect.
+    private let vocabulary: [String]
     private let lock = NSLock()
     private var stopped = false
     private var helper: Helper?
 
-    init(_ places: Places, language: String?) {
+    init(_ places: Places, language: String?, vocabulary: [String]) {
         self.places = places
         self.language = language
+        self.vocabulary = vocabulary
     }
 
-    static func model(in work: URL) -> URL { work.appendingPathComponent("tuned.gguf") }
+    /// The new model, a file of the same kind as the one it is made from.
+    static func model(in work: URL, of original: URL) -> URL { work.appendingPathComponent("tuned").appendingPathExtension(original.pathExtension) }
     static func adapter(in work: URL) -> URL { work.appendingPathComponent("adapter.safetensors") }
 
     /// Does it all, blocking this thread, which can't be the main one.
@@ -70,7 +75,7 @@ final class NightRun {
             if let sample = try? places.voice.load(file.url, key: key) { candidates.append(TrainingSet.Candidate(sample)) }
         }
         // The spelling checker only works on the main thread.
-        let set = TrainingSet(candidates, notes: notes, everyday: { words in DispatchQueue.main.sync { words.filter(Speller.isOrdinary) } },
+        let set = TrainingSet(candidates, languages: places.engine.languages, notes: notes, everyday: { words in DispatchQueue.main.sync { words.filter(Speller.isOrdinary) } },
                               misspelt: { words in DispatchQueue.main.sync { words.filter(Speller.isTypo) } })
         let urls = Dictionary(uniqueKeysWithValues: files.map { ($0.url.deletingPathExtension().lastPathComponent, $0.url) })
         func block(_ item: TrainingSet.Item) throws -> Data {
@@ -112,13 +117,16 @@ final class NightRun {
 
     /// What `train.py` reads first.
     private struct Job: Encodable {
-        var model, speech, original, out: String
+        var engine: TeachableEngine
+        var languages: [String]
+        var model, speech, original, tuned, learned: String
         var adapter: String?
         var automatic: Bool
     }
 
     /// The lines `train.py` prints that matter here.
     private struct Line: Decodable {
+        var progress: Double?
         var epoch: Double?
         var of: Double?
         var loss: Double?
@@ -133,9 +141,11 @@ final class NightRun {
         try? fm.removeItem(at: places.work)
         try fm.createDirectory(at: places.work, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         onStep(.training(0))
-        let job = Job(model: places.pieces.model.path, speech: places.pieces.speech.path, original: places.original.path,
-                      out: places.work.path, adapter: places.adapter?.path, automatic: language == nil)
-        Log.write(String(format: "training: %d dictations, %.0f min%@", items.count, items.reduce(0) { $0 + $1.seconds } / 60,
+        let job = Job(engine: places.engine, languages: places.engine.languages, model: places.pieces.model(of: places.engine).path,
+                      speech: places.pieces.speech.path, original: places.original.path,
+                      tuned: Self.model(in: places.work, of: places.original).path, learned: Self.adapter(in: places.work).path,
+                      adapter: places.adapter?.path, automatic: language == nil)
+        Log.write(String(format: "training: %@, %d dictations, %.0f min%@", places.engine.rawValue, items.count, items.reduce(0) { $0 + $1.seconds } / 60,
                          places.adapter == nil ? "" : ", going on from the last one"))
         let started = Date()
         var finished = false
@@ -146,8 +156,8 @@ final class NightRun {
             for item in items { try write(block(item)) }
         }, onLine: { text in
             guard let line = try? JSONDecoder().decode(Line.self, from: Data(text.utf8)) else { return }
+            if let progress = line.progress { onStep(.training(progress)) }
             if let epoch = line.epoch, let of = line.of {
-                onStep(.training(epoch / of))
                 Log.write(String(format: "training: round %.0f of %.0f, loss %.3f", epoch, of, line.loss ?? 0))
             }
             if let error = line.error { Log.write("training: \(error) at \(line.at ?? "?")") }
@@ -161,9 +171,10 @@ final class NightRun {
 
     private func examine(_ set: TrainingSet, _ block: @escaping (TrainingSet.Item) throws -> Data) throws -> Outcome {
         guard let app = Bundle.main.executableURL else { throw Helper.Failure(what: "no examiner") }
-        let models = [places.original, places.current, Self.model(in: places.work)].compactMap { $0 }
-        let request = Examiner.Request(models: models.map(\.path), speech: places.pieces.speech.path, names: set.names,
-                                       automatic: language == nil, log: places.work.appendingPathComponent("engine.log").path)
+        let models = [places.original, places.current, Self.model(in: places.work, of: places.original)].compactMap { $0 }
+        let request = Examiner.Request(engine: places.engine, models: models.map(\.path), voiceModel: EngineLocator.vadModel()?.path,
+                                       speech: places.pieces.speech.path, languages: places.engine.languages, names: set.names,
+                                       vocabulary: vocabulary, automatic: language == nil, log: places.work.appendingPathComponent("engine.log").path)
         var marks: [Exam.Marks] = []
         let helper = try start(app, ["--examine"])
         try helper.run(feed: { write in

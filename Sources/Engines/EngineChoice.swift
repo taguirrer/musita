@@ -29,11 +29,10 @@ public enum EngineChoice: String, CaseIterable {
         case .cohere:
             return TranscribeCppEngine(model: try EngineLocator.cohereModel().get(), logURL: logURL)
         case .whisper:
-            let models = EngineLocator.whisperModels()
-            guard let model = models.first(where: { $0.lastPathComponent == whisperModel }) ?? models.first else {
+            guard let model = Self.whisper(whisperModel) else {
                 throw EngineError(tr("no hay ningún modelo para transcribir: descárgalo desde Musita", "there is no model to transcribe with: download one from Musita"))
             }
-            return WhisperEngine(model: model, vadModel: EngineLocator.vadModel())
+            return WhisperEngine(model: EngineLocator.tunedModel(of: model) ?? model, vadModel: EngineLocator.vadModel())
         case .apple:
             return AppleEngine(language: language)
         case .automatic:
@@ -43,5 +42,21 @@ public enum EngineChoice: String, CaseIterable {
             if EngineLocator.whisperModels().isEmpty, AppleEngine.suits(language: language) { return AppleEngine(language: language) }
             return try EngineChoice.whisper.make(whisperModel: whisperModel, logURL: logURL)
         }
+    }
+
+    /// The downloaded model `make` would load, or its version trained on the user's voice. Nil if
+    /// there is none, or it is Apple's.
+    public func original(whisperModel: String?) -> URL? {
+        switch self {
+        case .cohere: return EngineLocator.original(of: .cohere)
+        case .whisper: return Self.whisper(whisperModel)
+        case .automatic: return EngineChoice.cohere.original(whisperModel: nil) ?? Self.whisper(whisperModel)
+        case .apple: return nil
+        }
+    }
+
+    private static func whisper(_ name: String?) -> URL? {
+        let models = EngineLocator.whisperModels()
+        return models.first { $0.lastPathComponent == name } ?? models.first
     }
 }
