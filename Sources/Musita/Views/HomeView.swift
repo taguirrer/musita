@@ -181,7 +181,7 @@ struct HomeView: View {
         case let .dictation(item):
             DictationRow(item: item, copy: { model.copy(item) }, remove: { model.remove(item) })
         case let .clip(clip):
-            ClipHistoryRow(clip: clip, image: model.imageURL(clip), speaker: model.speaker, copy: { model.copy(clip) }, remove: { model.remove(clip) })
+            ClipHistoryRow(clip: clip, image: model.image(clip), speaker: model.speaker, copy: { model.copy(clip) }, remove: { model.remove(clip) })
         }
     }
 
@@ -452,7 +452,7 @@ enum HistoryFilter: String, CaseIterable, Identifiable {
 /// image itself), what it was.
 struct ClipHistoryRow: View {
     let clip: ClipItem
-    let image: URL?
+    let image: ClipPNG?
     let speaker: Speaker
     let copy: () -> Void
     let remove: () -> Void
@@ -486,7 +486,7 @@ struct ClipHistoryRow: View {
                         .fixedSize(horizontal: false, vertical: true)
                     if clip.kind == .image, let image {
                         let size = pictureSize
-                        ClipPicture(url: image, side: max(size.width, size.height)) { Color.primary.opacity(0.05) }
+                        ClipPicture(png: image, side: max(size.width, size.height)) { Color.primary.opacity(0.05) }
                             .frame(width: size.width, height: size.height)
                             .clipShape(RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
                     }

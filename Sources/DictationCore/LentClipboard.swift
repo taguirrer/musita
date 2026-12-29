@@ -1,5 +1,11 @@
 import AppKit
 
+extension NSPasteboard {
+    /// Empties it for something that stays on this Mac: macOS doesn't offer it on the user's other
+    /// devices (Universal Clipboard). It lasts until something else is copied.
+    public func clearForThisMac() { prepareForNewContents(with: .currentHostOnly) }
+}
+
 /// Borrows the clipboard for a paste: puts a text on it and gives the previous contents back
 /// once the app in front has read the text.
 ///
@@ -50,7 +56,7 @@ public final class LentClipboard: NSObject, NSPasteboardItemDataProvider {
         let item = NSPasteboardItem()
         item.setDataProvider(self, forTypes: [.string])
         for marker in markers { item.setData(Data(), forType: marker) }
-        pasteboard.clearContents()
+        pasteboard.clearForThisMac()
         loan = Loan(text: text, saved: saved, start: Date())
         pasteboard.writeObjects([item])
         loan?.count = pasteboard.changeCount
@@ -73,7 +79,7 @@ public final class LentClipboard: NSObject, NSPasteboardItemDataProvider {
         loan = nil
         // Something else was copied meanwhile: leave that alone.
         guard pasteboard.changeCount == count else { return }
-        pasteboard.clearContents()
+        pasteboard.clearForThisMac()
         let items = current.saved.map { contents in
             let item = NSPasteboardItem()
             for (type, data) in contents { item.setData(data, forType: type) }

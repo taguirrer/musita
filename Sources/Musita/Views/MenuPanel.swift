@@ -348,7 +348,7 @@ private struct ClipList: View {
                 ScrollView {
                     LazyVStack(spacing: 0) {
                         ForEach(model.clips) { clip in
-                            ClipRow(clip: clip, image: model.imageURL(clip), speaker: model.speaker, copy: { model.copy(clip) }, remove: { model.remove(clip) })
+                            ClipRow(clip: clip, image: model.image(clip), speaker: model.speaker, copy: { model.copy(clip) }, remove: { model.remove(clip) })
                             if clip.id != model.clips.last?.id { Hairline(inset: 40) }
                         }
                     }
@@ -363,7 +363,7 @@ private struct ClipList: View {
 /// One thing copied: its kind (or the image itself) on the left, what it was, and when.
 struct ClipRow: View {
     let clip: ClipItem
-    let image: URL?
+    let image: ClipPNG?
     var speaker: Speaker? = nil
     let copy: () -> Void
     let remove: () -> Void
@@ -425,12 +425,12 @@ struct RowSpeakButton: View {
 /// The image itself, small; or the kind of thing copied.
 struct ClipIcon: View {
     let clip: ClipItem
-    let image: URL?
+    let image: ClipPNG?
 
     var body: some View {
         Group {
             if clip.kind == .image, let image {
-                ClipPicture(url: image, side: 44, mode: .fill) { symbol }
+                ClipPicture(png: image, side: 44, mode: .fill) { symbol }
             } else {
                 symbol
             }
