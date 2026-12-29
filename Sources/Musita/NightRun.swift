@@ -25,7 +25,16 @@ final class NightRun {
 
     enum Step: Equatable { case training(Double), examining }
 
-    enum Failure: Error { case tooLittle, noKey }
+    enum Failure: LocalizedError {
+        case tooLittle, noKey
+
+        var errorDescription: String? {
+            switch self {
+            case .tooLittle: return "too little to learn from"
+            case .noKey: return "no key for the recordings"
+            }
+        }
+    }
 
     struct Outcome {
         var verdict: Exam.Verdict
@@ -39,6 +48,7 @@ final class NightRun {
     /// It takes at least this much to learn anything from: the rest may be too long, in doubt or
     /// kept for the exam.
     static let leastSeconds = 600.0
+    private let least: Double
     /// Dictations younger than this may still get fixes.
     private static let settled: TimeInterval = 1800
 
@@ -51,7 +61,8 @@ final class NightRun {
     private var stopped = false
     private var helper: Helper?
 
-    init(_ places: Places, language: String?, vocabulary: [String]) {
+    init(_ places: Places, language: String?, vocabulary: [String], least: Double = NightRun.leastSeconds) {
+        self.least = least
         self.places = places
         self.language = language
         self.vocabulary = vocabulary
@@ -83,8 +94,10 @@ final class NightRun {
             return try SampleBlocks.dictation(item.text, language: item.language, audio: places.voice.load(url, key: key).audio)
         }
 
+        Log.write(String(format: "training: %d recordings, %d of %.0f min to learn from and %d for the exam", files.count,
+                         set.study.count, set.studySeconds / 60, set.exam.count))
         if pending == nil {
-            guard set.studySeconds >= Self.leastSeconds, !set.exam.isEmpty else { throw Failure.tooLittle }
+            guard set.studySeconds >= least, !set.exam.isEmpty else { throw Failure.tooLittle }
             try train(set.study, block, onStep)
             onTrained(TrainingLog.Pending(studied: set.study.map(\.id), minutes: set.studySeconds / 60,
                                           upTo: files.last?.date ?? Date()))

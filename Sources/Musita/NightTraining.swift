@@ -279,7 +279,7 @@ final class NightTraining: ObservableObject {
         case .failure(is CancellationError): break
         case let .failure(error):
             // Not over and over the same night.
-            Log.write("training: \(error is Helper.Failure ? error.localizedDescription : String(describing: type(of: error)))")
+            Log.write("training: \(error is Helper.Failure || error is NightRun.Failure ? error.localizedDescription : String(describing: type(of: error)))")
             dropNew()
             log.notBefore = Date().addingTimeInterval(20 * 3600)
             save()
