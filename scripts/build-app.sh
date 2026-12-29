@@ -38,7 +38,7 @@ if [[ "${1:-}" != "--install-only" ]]; then
     cp -R Resources/es.lproj Resources/en.lproj "$APP/Contents/Resources/"
     # The programs that train on the user's voice: see Sources/Musita/TrainingPieces.swift.
     mkdir "$APP/Contents/Resources/Training"
-    cp training/night/{prepare,train,weights}.py training/night/requirements.txt "$APP/Contents/Resources/Training/"
+    cp training/night/{prepare,train,cohere,whisper}.py training/night/requirements.txt "$APP/Contents/Resources/Training/"
     if [[ -n "$RELEASE" ]]; then
         plutil -replace CFBundleShortVersionString -string "$RELEASE" "$APP/Contents/Info.plist"
         # Has to grow with each version: updates are told apart by it.

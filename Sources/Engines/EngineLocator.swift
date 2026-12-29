@@ -37,19 +37,36 @@ public enum EngineLocator {
     /// What learning the user's voice needs and leaves: see `TrainingPieces` in the app.
     public static let trainingFolder = supportFolder.appendingPathComponent("Training")
 
-    /// Where the user's own version of the model `original` goes. It has its name, so another
-    /// original, of a later version, isn't taken for it.
-    public static func tunedPlace(of original: URL) -> URL {
-        trainingFolder.appendingPathComponent("Mine").appendingPathComponent(original.lastPathComponent)
+    /// Where what an engine has learned is, and how its training goes. Cohere Transcribe was once
+    /// the only one, and has its things in the open.
+    public static func trainingFolder(of engine: TeachableEngine) -> URL {
+        engine == .cohere ? trainingFolder : trainingFolder.appendingPathComponent("Whisper")
     }
 
-    /// The user's own model didn't load: the original is used until the app opens again.
-    public static var leavesTunedAside = false
+    /// Where the user's own version of the model `original` goes. It has its name, so another
+    /// original, of a later version, isn't taken for it. Nil if that model can't be taught.
+    public static func tunedPlace(of original: URL) -> URL? {
+        TeachableEngine(modelFile: original.lastPathComponent).map {
+            trainingFolder(of: $0).appendingPathComponent("Mine").appendingPathComponent(original.lastPathComponent)
+        }
+    }
+
+    /// Engines whose model of the user's own didn't load: the original is used until the app opens again.
+    public static var leavesTunedAside: Set<TeachableEngine> = []
+
+    /// The newest downloaded model that `engine` can be taught from, or nil.
+    public static func original(of engine: TeachableEngine) -> URL? {
+        switch engine {
+        case .cohere: return try? originalCohereModel().get()
+        case .whisper: return whisperModels().first { TeachableEngine(modelFile: $0.lastPathComponent) == .whisper }
+        }
+    }
 
     /// Nil also when `MUSITA_ASR_HOME` or `MUSITA_MODELS` say which model to use.
     public static func tunedModel(of original: URL) -> URL? {
-        guard !leavesTunedAside, environment["MUSITA_ASR_HOME"] == nil, environment["MUSITA_MODELS"] == nil else { return nil }
-        let tuned = tunedPlace(of: original)
+        guard let engine = TeachableEngine(modelFile: original.lastPathComponent), !leavesTunedAside.contains(engine),
+              environment["MUSITA_ASR_HOME"] == nil, environment["MUSITA_MODELS"] == nil,
+              let tuned = tunedPlace(of: original) else { return nil }
         return FileManager.default.fileExists(atPath: tuned.path) ? tuned : nil
     }
 
@@ -82,8 +99,8 @@ public enum EngineLocator {
     /// Where the app downloads its models.
     public static var modelsFolder: URL { whisperFolders[0] }
 
-    /// Whisper models on disk. The first one is the default: turbo when there is one, because
-    /// dictation wants the answer fast.
+    /// Whisper models on disk, as they were downloaded. The first one is the default: turbo when
+    /// there is one, because dictation wants the answer fast.
     public static func whisperModels() -> [URL] {
         let models = whisperFolders.flatMap(contents(of:)).filter {
             let name = $0.lastPathComponent
@@ -107,7 +124,8 @@ public enum EngineLocator {
     }
 
     /// The model that settles doubtful names: turbo, or large-v3 without it. The light ones hear
-    /// names too badly. Nil when there is none.
+    /// names too badly. Nil when there is none. Never the one trained on the user's voice, as how
+    /// often a name goes in wrongly has only been measured with the original.
     public static func namesModel() -> URL? {
         whisperModels().first { rank($0) < 2 }
     }

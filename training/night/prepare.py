@@ -1,12 +1,13 @@
-"""Fetches what the training needs besides Python's packages: how Cohere Transcribe is put together
-(its weights come from the model the app already has) and a few hundred sentences read by
-strangers, which keep the model's general Spanish and English and measure them.
+"""Fetches what the training needs besides Python's packages: how Cohere Transcribe and Whisper
+large-v3-turbo are put together (their weights come from the models the app already has) and a few
+hundred sentences read by strangers, which keep the models' general Spanish, English and Catalan
+and measure them.
 
-    python prepare.py FOLDER        makes FOLDER/model and FOLDER/speech
+    python prepare.py FOLDER        makes FOLDER/cohere, FOLDER/whisper and FOLDER/speech
 
 Everything comes from Hugging Face, each from a fixed revision, and is checked here against the
 checksum of what it was when this was written. The sentences are from FLEURS (Google, CC BY 4.0);
-its files are read only until there are enough, some 200 MB of their 4 GB. The recordings are in
+its files are read only until there are enough, some 300 MB of their 6 GB. The recordings are in
 them in no particular order.
 """
 
@@ -21,8 +22,7 @@ import urllib.request
 from pathlib import Path
 
 HUB = "https://huggingface.co"
-MODEL = f"{HUB}/CohereLabs/cohere-transcribe-2.0/resolve/e7a14c47621a0b2f905fe22e42f601ac0e218201"
-MODEL_FILES = {
+MODELS = {"cohere": (f"{HUB}/CohereLabs/cohere-transcribe-2.0/resolve/e7a14c47621a0b2f905fe22e42f601ac0e218201", {
     "config.json": "ef82fbeab78cb16d616784ca68a0b718c1fefde75bb22de1703fb7a9fa006a68",
     "generation_config.json": "66f1c7bee7c16a0ec29b660a9c178693aa3aebc527b5b49491eae5485f947bf4",
     "processor_config.json": "c6b8badb39b4621af0348edf9c2fca088ff178d8b6e664933c5023ced493b773",
@@ -32,13 +32,25 @@ MODEL_FILES = {
     "chat_template.jinja": "54a355aeca36937a3152140f93316847497717c68bdcbd534ec0db154812746c",
     "alignment_tokenizer/tokenizer.json": "f8cc0473d6eddf38289a2084c3a12bbf211911ff95819fe5f3ee43c113bb1587",
     "alignment_tokenizer/tokenizer_config.json": "0c661b8af99274bf302673793b8e85ae90050d330a8be42cf121f61c64c75f68",
-}
+}), "whisper": (f"{HUB}/openai/whisper-large-v3-turbo/resolve/41f01f3fe87f28c78e2fbf8b568835947dd65ed9", {
+    "config.json": "c5b526b3e3cd64cd8940dabb45e8ba726629e22d8ed389c29b552f9140daf04a",
+    "generation_config.json": "cce11bfe3aaa6ae9e072ea2637caaec8795e68d9b67e655a5af16ee509681a4c",
+    "preprocessor_config.json": "7ccc62c6f2765af1f3b46c00c9b5894426835a05021c8b9c01eecb6dfb542711",
+    "tokenizer.json": "297b13372ac43916285644fb9687add3cc62ee2a1adb60da3dc25cc94c1871fd",
+    "tokenizer_config.json": "844b642c73a91359722f47b35705f7174686df33d252695d8572cf9ac03a6389",
+    "special_tokens_map.json": "baea4ea09372eb4fca86b4e4346139fd73cb807d5087e9de0948e971739c3e74",
+    "added_tokens.json": "3c51f66c4c21f9e126970078f11ae77a78c74aee8df606ee9daba86e467108e0",
+    "normalizer.json": "bf1c507dc8724ca9cf9903640dacfb69dae2f00edee4f21ceba106a7392f26dd",
+    "merges.txt": "2df2990a395e35e8dfbc7511e08c12d56018d8d04691e0133e5d63b21e154dc6",
+    "vocab.json": "e2aa043ef015641d363d8288e7c241c85e36a5c761fb303598e0710233344387",
+})}
 FLEURS = f"{HUB}/datasets/google/fleurs/resolve/70bb2e84b976b7e960aa89f1c648e09c59f894dd/data"
 # What for, language, file, how many different sentences. The files have no sentence in common:
 # the "exam" ones are never trained on.
 SETS = [("exam", "es", "es_419/{}test", 150), ("exam", "en", "en_us/{}test", 150),
-        ("study", "es", "es_419/{}train", 16), ("study", "en", "en_us/{}train", 16)]
-SPEECH = "fb0cfe5adeb0cc3d8aa640c5c7700b3f90dda3d28e03e81696b9d4237b01a874"  # of all the sentences and their audio
+        ("exam", "ca", "ca_es/{}test", 150),
+        ("study", "es", "es_419/{}train", 16), ("study", "en", "en_us/{}train", 16), ("study", "ca", "ca_es/{}train", 16)]
+SPEECH = "3d8d4f653f6af06b3469551bc989658a27467c7cf3272c7a7c0ed3d88512b19c"  # of all the sentences and their audio
 RATE = 16000
 
 
@@ -111,16 +123,17 @@ def fresh(folder):
     return folder
 
 
-def model(folder):
-    new = fresh(folder / "model.new")
-    for name, checksum in MODEL_FILES.items():
-        data = fetch(f"{MODEL}/{name}")
+def model(folder, name):
+    source, files = MODELS[name]
+    new = fresh(folder / f"{name}.new")
+    for file, checksum in files.items():
+        data = fetch(f"{source}/{file}")
         if hashlib.sha256(data).hexdigest() != checksum:
-            sys.exit(f"{name} isn't what it should be")
-        (new / name).parent.mkdir(exist_ok=True)
-        (new / name).write_bytes(data)
-    shutil.rmtree(folder / "model", ignore_errors=True)
-    new.rename(folder / "model")
+            sys.exit(f"{file} isn't what it should be")
+        (new / file).parent.mkdir(exist_ok=True)
+        (new / file).write_bytes(data)
+    shutil.rmtree(folder / name, ignore_errors=True)
+    new.rename(folder / name)
 
 
 def speech(folder):
@@ -142,5 +155,6 @@ def speech(folder):
 
 if __name__ == "__main__":
     place = Path(sys.argv[1])
-    model(place)
+    for each in MODELS:
+        model(place, each)
     speech(place)

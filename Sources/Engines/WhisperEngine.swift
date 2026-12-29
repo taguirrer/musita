@@ -7,7 +7,7 @@ public final class WhisperEngine: Transcriber {
     public let name: String
     public let usesVocabulary = true
 
-    private let model: URL
+    public let model: URL
     private let vadModel: URL?
     private var context: OpaquePointer?
 

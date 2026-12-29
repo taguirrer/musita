@@ -1,4 +1,5 @@
-"""Between the model the app runs (transcribe.cpp's GGUF) and the one PyTorch trains.
+"""Cohere Transcribe: between the model the app runs (transcribe.cpp's GGUF) and the one PyTorch
+trains, and what is asked of it to learn.
 
 The names on both sides are those of transcribe.cpp's convert-cohere_v2.py. The GGUF holds the
 original weights: the big ones rounded to 8 bits (Q8_0), the rest as they were.
@@ -10,6 +11,12 @@ import subprocess
 
 import numpy as np
 import torch
+
+MODE = "clean"  # as dictation wants it: no fillers
+TARGETS = (r".*\.(encoder|decoder)\.layers\.\d+\.(self_attn|encoder_attn)\.(q|k|v|o)_proj"
+           r"|.*\.decoder\.layers\.\d+\.mlp\.(gate|up|down)_proj")
+# Measured on a real voice in training/spike: see its README. All of what it learns goes into the model.
+RATE_OF_LEARNING, EPOCHS, SHARE = 1e-4, 4, 1.0
 
 LINEAR = {"q": "linear_q", "k": "linear_k", "v": "linear_v", "o": "linear_out"}
 ENCODER = {"norm_feed_forward1": "norm_ff1", "norm_self_att": "norm_attn", "norm_conv": "norm_conv",
@@ -105,3 +112,26 @@ def write(original, changes, out):
             file.write(data.tobytes())
         file.flush()
         os.fsync(file.fileno())
+
+
+class Teacher:
+    """Makes what the model reads and writes out of recordings and their text."""
+
+    def __init__(self, folder, languages, automatic, device):
+        from transformers import AutoProcessor
+
+        self.processor, self.automatic, self.device = AutoProcessor.from_pretrained(folder), automatic, device
+
+    def ready(self, model, data):
+        """If the user lets the model tell the language, it is asked for differently."""
+        return [(audio, text, None if self.automatic else language) for audio, text, language in data]
+
+    def loss(self, model, part):
+        prompts = [self.processor.apply_transcription_request([a], language=language, transcript_mode=MODE, tokenize=False)
+                   for a, _, language in part]
+        prompts = [p[0] if isinstance(p, list) else p for p in prompts]
+        texts = [p + text + "<|endoftext|>" for p, (_, text, _) in zip(prompts, part)]
+        made = self.processor(audio=[a for a, _, _ in part], text=texts, output_labels=True, return_tensors="pt")
+        made.pop("audio_chunk_index", None)
+        return model(**{k: v.to(self.device, dtype=torch.bfloat16) if v.is_floating_point() else v.to(self.device)
+                        for k, v in made.items() if isinstance(v, torch.Tensor)}).loss

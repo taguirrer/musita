@@ -22,7 +22,7 @@ import Testing
                 #expect(Practice.matches(read, word: "Mathieu", heard: line.replacingOccurrences(of: "{x}", with: "Matías")))
             }
         }
-        #expect(Set(Practice.sentences.keys) == Set(TrainingSet.languages))
+        #expect(Set(Practice.sentences.keys) == Set(TeachableEngine.allCases.flatMap(\.languages)))
         #expect(Practice.lines(for: note(), language: "fr").isEmpty)
     }
 
@@ -78,7 +78,8 @@ import Testing
             return TrainingSet.Candidate(sample)
         }
         let notes = [LearnedPair(heard: "lista", meant: "Lizta")]
-        let set = TrainingSet([candidate("Apunta Lizta en la lista", practiced: true), candidate("la lista", practiced: false)], notes: notes)
+        let set = TrainingSet([candidate("Apunta Lizta en la lista", practiced: true), candidate("la lista", practiced: false)],
+                              languages: ["es", "en"], notes: notes)
         #expect(set.study.map(\.text) == ["Apunta Lizta en la lista"])
     }
 
@@ -87,16 +88,31 @@ import Testing
         _ = note()
         func pair(_ meant: String) -> LearnedPair { store.pairs.first { $0.meant == meant }! }
         #expect(!pair("Mathieu").isLearned)
-        store.examined([("Mathieu", Exam.Tally(said: 3, found: 2)), ("hubspot", Exam.Tally(said: 2, found: 2)), ("Otro", Exam.Tally(said: 1, found: 1))])
+        store.examined([("Mathieu", Exam.Tally(said: 3, found: 2)), ("hubspot", Exam.Tally(said: 2, found: 2)), ("Otro", Exam.Tally(said: 1, found: 1))], of: .cohere)
         #expect(!pair("Mathieu").isLearned && pair("Mathieu").result == Exam.Tally(said: 3, found: 2))
         #expect(pair("HubSpot").isLearned)
         // Nobody said it this time: it stays as it was.
-        store.examined([("Mathieu", Exam.Tally(said: 1, found: 1)), ("HubSpot", Exam.Tally())])
+        store.examined([("Mathieu", Exam.Tally(said: 1, found: 1)), ("HubSpot", Exam.Tally())], of: .cohere)
         #expect(pair("Mathieu").isLearned && pair("HubSpot").isLearned)
         // The user had to fix it again.
         #expect(!note().isLearned)
-        store.unlearned()
+        store.unlearned(by: .cohere)
         #expect(store.pairs.allSatisfy { $0.result == nil })
+    }
+
+    @Test func whatOneEngineLearnedTheOtherHasnt() throws {
+        _ = note()
+        func seen(_ engine: TeachableEngine) -> LearnedPair { store.pairs[0].seen(with: engine) }
+        store.examined([("Mathieu", Exam.Tally(said: 1, found: 1))], of: .whisper)
+        #expect(seen(.whisper).isLearned && !seen(.cohere).isLearned && seen(.cohere).result == nil)
+        store.unlearned(by: .cohere)
+        #expect(seen(.whisper).isLearned, "Whisper's own model is still in use")
+        store.unlearned(by: .whisper)
+        #expect(store.pairs[0].result == nil)
+        // Before Whisper could be taught, nobody said whose it was.
+        var earlier = LearnedPair(heard: "a", meant: "b")
+        earlier.result = Exam.Tally(said: 1, found: 1)
+        #expect(earlier.seen(with: .cohere).isLearned && !earlier.seen(with: .whisper).isLearned)
     }
 
     @Test func marksCountNameByName() {
@@ -119,7 +135,7 @@ import Testing
         let store = LearnedStore(url: url)
         #expect(store.pairs.map(\.practiced) == [0] && store.pairs[0].result == nil)
         store.practiced(id: id, recording: UUID())
-        store.examined([("Mathieu", Exam.Tally(said: 1, found: 1))])
+        store.examined([("Mathieu", Exam.Tally(said: 1, found: 1))], of: .whisper)
         #expect(LearnedStore(url: url).pairs == store.pairs && store.pairs[0].isLearned)
     }
 }

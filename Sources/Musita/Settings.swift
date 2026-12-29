@@ -144,7 +144,12 @@ enum Settings {
     /// Whether the user has ever set `keepVoice`, either way.
     static var keepVoiceWasChosen: Bool { defaults.object(forKey: Key.keepVoice) != nil }
 
-    /// Teach Cohere Transcribe the user's voice while the Mac is idle (`NightTraining`). Off unless
+    /// The chosen engine, if it is one that can be taught the user's voice.
+    static var teachable: TeachableEngine? {
+        engine.original(whisperModel: whisperModel).flatMap { TeachableEngine(modelFile: $0.lastPathComponent) }
+    }
+
+    /// Teach the chosen engine the user's voice while the Mac is idle (`NightTraining`). Off unless
     /// asked for; it needs `keepVoice`.
     static var trainAtNight: Bool {
         get { defaults.bool(forKey: Key.trainAtNight) }

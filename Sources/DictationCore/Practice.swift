@@ -25,6 +25,15 @@ public enum Practice {
                "If anyone asks about {x}, let me know.", "We need to go over {x} before Friday.",
                "I first heard of {x} last summer.", "I think {x} is on the second page.",
                "Have you seen what they say about {x}?"],
+        // None with "de", which would be "d'" before some names.
+        "ca": ["Ahir vam estar parlant una bona estona sobre {x}.", "Demà t'explico això que va passar amb {x}.",
+               "Què va passar al final amb {x}?", "M'han tornat a preguntar per {x}.",
+               "El primer és {x}, la resta pot esperar.", "Això no té res a veure amb {x}.",
+               "Busca'm el que tinguem sobre {x}, si us plau.", "Al correu hi posa {x}, tal com sona.",
+               "Apunta {x} a la llista d'aquesta setmana.", "Encara no sabem res sobre {x}.",
+               "Si et pregunten per {x}, m'avises.", "Hem de revisar el tema amb {x} abans de divendres.",
+               "La primera vegada que vaig sentir {x} va ser a l'estiu.", "Crec que {x} surt a la segona pàgina.",
+               "Has vist el que diuen sobre {x}?"],
     ]
 
     /// The next sentences to read for a word. None comes back until all have been read: one the

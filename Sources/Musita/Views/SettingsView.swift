@@ -127,8 +127,8 @@ struct SettingsView: View {
         .confirmationDialog(tr("¿Aprender tu voz mientras no usas el Mac?", "Learn your voice while you're not using the Mac?"), isPresented: $confirmingTraining) {
             Button(tr("Descargar y activar", "Download and Turn On")) { model.setTraining(true) }
         } message: {
-            Text(tr("Cuando haya media hora de dictados, entrena Cohere con ellos si el Mac lleva 10 minutos quieto, enchufado y con la tapa abierta. Solo cambia de modelo si acierta más contigo, y entonces borra el audio que usó. Todo ocurre en este Mac. Descarga herramientas y frases de ejemplo que ocupan cerca de 1 GB, y el modelo entrenado otros 2,4 GB. Mientras tanto guarda tus dictados, cifrados.",
-                    "Once there is half an hour of dictations, it trains Cohere on them if the Mac has been left alone for 10 minutes, plugged in and with the lid open. It changes to the new model only if it gets you right more often, and then deletes the audio it used. It all happens on this Mac. It downloads tools and sample sentences that take about 1 GB, and the trained model another 2.4 GB. Meanwhile it keeps your dictations, encrypted."))
+            Text(tr("Cuando haya media hora de dictados, entrena con ellos el motor con el que dictas, Cohere o Whisper turbo, si el Mac lleva 10 minutos quieto, enchufado y con la tapa abierta. Solo cambia de modelo si acierta más contigo, y entonces borra el audio que usó. Todo ocurre en este Mac. Descarga herramientas y frases de ejemplo que ocupan cerca de 1 GB, y el modelo entrenado, hasta otros 2,4 GB. Mientras tanto guarda tus dictados, cifrados.",
+                    "Once there is half an hour of dictations, it trains the engine you dictate with, Cohere or Whisper turbo, on them if the Mac has been left alone for 10 minutes, plugged in and with the lid open. It changes to the new model only if it gets you right more often, and then deletes the audio it used. It all happens on this Mac. It downloads tools and sample sentences that take about 1 GB, and the trained model up to another 2.4 GB. Meanwhile it keeps your dictations, encrypted."))
         }
         .confirmationDialog(tr("¿Volver al modelo original?", "Go back to the original model?"), isPresented: $confirmingOriginal) {
             Button(tr("Volver al original", "Go Back"), role: .destructive) { model.training.goBack() }
@@ -582,8 +582,8 @@ struct SettingsView: View {
                     if on { confirmingTraining = true } else { model.setTraining(false) }
                 }))
             }
-            .help(tr("Entrena Cohere Transcribe con tus dictados y tus correcciones mientras no usas el Mac, enchufado y con la tapa abierta. Si tocas algo, para al momento. El modelo nuevo se queda solo si se equivoca menos contigo sin empeorar en español e inglés; entonces se borra el audio del que aprendió. No cambia Whisper.",
-                     "Trains Cohere Transcribe on your dictations and your fixes while you aren't using the Mac, plugged in and with the lid open. Touch anything and it stops at once. The new model stays only if it makes fewer mistakes with you and is no worse at Spanish and English; then the audio it learned from is deleted. Whisper isn't changed."))
+            .help(tr("Entrena el motor con el que dictas, Cohere Transcribe o Whisper turbo, con tus dictados y tus correcciones mientras no usas el Mac, enchufado y con la tapa abierta. Si tocas algo, para al momento. El modelo nuevo se queda solo si se equivoca menos contigo sin empeorar en general en español e inglés, y con Whisper tampoco en catalán; entonces se borra el audio del que aprendió. Cohere tarda unos minutos; Whisper, más de una hora.",
+                     "Trains the engine you dictate with, Cohere Transcribe or Whisper turbo, on your dictations and your fixes while you aren't using the Mac, plugged in and with the lid open. Touch anything and it stops at once. The new model stays only if it makes fewer mistakes with you and is no worse at Spanish and English in general, nor at Catalan with Whisper; then the audio it learned from is deleted. Cohere takes a few minutes; Whisper, over an hour."))
             if case let .fetching(done) = model.training.phase {
                 ProgressView(value: done).progressViewStyle(.linear).controlSize(.small).padding(.horizontal, 12).padding(.bottom, 8)
             }
@@ -604,7 +604,7 @@ struct SettingsView: View {
         case let .failed(why): return why
         case let .training(done): return tr("Entrenando · \(Int(done * 100)) %", "Training · \(Int(done * 100))%")
         case .examining: return tr("Comprobando si acierta más", "Checking whether it does better")
-        case .waiting where ![EngineChoice.automatic, .cohere].map(\.rawValue).contains(engine): return tr("Solo si dictas con Cohere Transcribe", "Only if you dictate with Cohere Transcribe")
+        case .waiting where Settings.teachable == nil: return tr("Solo si dictas con Cohere o Whisper turbo", "Only if you dictate with Cohere or Whisper turbo")
         case .waiting(nil): return tr("Activado", "On")
         case let .waiting(.voice(minutes, needed)): return tr("\(minutes) de \(needed) min de voz nueva", "\(minutes) of \(needed) min of new voice")
         case .waiting(.power): return tr("Listo, cuando enchufes el Mac", "Ready, once the Mac is plugged in")
