@@ -346,8 +346,8 @@ struct SettingsView: View {
     }
 
     private var drawnOutHelp: String {
-        tr("Una vocal que sostienes más de medio segundo largo se escribe repetida, más veces cuanto más dura. Las palabras de duda, como «que…» o «pues…», se dejan igual.",
-           "A vowel you hold for well over half a second is written repeated, more times the longer it lasts. Words of hesitation, such as “the…” or “and…”, are left alone.")
+        tr("Una vocal que sostienes casi un segundo o más se escribe repetida, más veces cuanto más dura. Las que alargas menos, como al pensar qué decir, se dejan igual.",
+           "A vowel you hold for nearly a second or more is written repeated, more times the longer it lasts. Shorter ones, as when thinking of what to say, are left alone.")
     }
 
     private func edit(_ change: (inout AppRules) -> Void) {

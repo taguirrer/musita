@@ -76,6 +76,23 @@ import Testing
         #expect(sound?.distances.min { $0.value < $1.value }?.key == Character(vowel))
     }
 
+    @Test func aHumInAPauseIsNoVowel() {
+        // The mains, at 50 Hz and its third, after a word: it was written "Españaaaaaa".
+        let hum = (0..<20_000).map { index -> Float in
+            let turn = 2 * Float.pi * 50 * Float(index) / 16_000
+            return 0.1 * sin(turn) + 0.01 * sin(3 * turn)
+        }
+        let word = Self.vowel(750, 1350, seconds: 0.3)
+        #expect(DrawnOut.sounds(in: word + hum).isEmpty)
+        // A deep voice is still heard over it.
+        let deep = zip(Self.vowel(750, 1350, seconds: 1.2, pitch: 85), hum).map { $0 + $1 }
+        #expect(DrawnOut.sounds(in: Self.silence + deep + Self.silence).count == 1)
+    }
+
+    @Test func aVowelHeldWhileThinkingIsLeftAlone() {
+        #expect(DrawnOut.sounds(in: Self.silence + Self.vowel(470, 2000, seconds: 0.8) + Self.silence).isEmpty)
+    }
+
     func sound(_ vowel: Character, at start: Double, for seconds: Double = 1) -> DrawnOut.Sound {
         DrawnOut.Sound(start: start, seconds: seconds, distances: ["a": 1, "e": 1, "i": 1, "o": 1, "u": 1].merging([vowel: 0.1]) { $1 })
     }
@@ -88,7 +105,7 @@ import Testing
     @Test func writesItAsItSounds() {
         #expect(written("Sí, claro.", [sound("i", at: 0.2)], starts: [0.1, 1.5]) == "Siiiii, claro.")
         #expect(written("Estás muy guapa hoy", [sound("a", at: 0.85)], starts: [0, 0.4, 0.65, 2]) == "Estás muy guaaaaapa hoy")
-        #expect(written("No, NO", [sound("o", at: 0.1, for: 0.55)], starts: [0, 1]) == "Nooo, NO")
+        #expect(written("No, NO", [sound("o", at: 0.1)], starts: [0, 1]) == "Nooooo, NO")
     }
 
     @Test func picksTheWordWhoseVowelSoundsLikeIt() {
@@ -96,16 +113,10 @@ import Testing
         #expect(written("Te quiero mucho", [sound("u", at: 0.6)], starts: [0, 0.2, 0.75]) == "Te quiero muuuuucho")
     }
 
-    @Test func leavesHesitationsAcronymsAndFarSoundsAlone() {
-        #expect(written("Creo que no", [sound("e", at: 0.35)], starts: [0, 0.3, 1.6]) == "Creo que no")
-        #expect(written("La NASA", [sound("a", at: 0.5)], starts: [0, 0.3]) == "La NASA")
+    @Test func leavesAcronymsAndFarSoundsAlone() {
+        #expect(written("NASA", [sound("a", at: 0.2)], starts: [0]) == "NASA")
         #expect(written("Vale", [sound("a", at: 5)], starts: [0]) == "Vale")
         #expect(DrawnOut.stretches([sound("a", at: 0)], words: []).isEmpty)
-    }
-
-    @Test func aWordPeopleDrawOutTakesLess() {
-        #expect(written("Hola Marta", [sound("a", at: 0.2, for: 0.6)], starts: [0, 1.2]) == "Holaaa Marta")
-        #expect(written("Caja Marta", [sound("a", at: 0.2, for: 0.6)], starts: [0, 1.2]) == "Caja Marta")
     }
 
     @Test func findsTheRightOneOfSeveral() {
@@ -117,8 +128,8 @@ import Testing
     }
 
     @Test func longerIsMoreLetters() {
-        #expect(DrawnOut.letters(for: 0.5) == 3)
-        #expect(DrawnOut.letters(for: 1) == 5)
+        #expect(DrawnOut.letters(for: 0.9) == 5)
+        #expect(DrawnOut.letters(for: 1.5) == 7)
         #expect(DrawnOut.letters(for: 9) == 10)
     }
 
