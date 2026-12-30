@@ -272,7 +272,7 @@ Musita only touches the network to download: the models you choose, from Hugging
 
 To take out repeated words, Musita uses the grammar data macOS has for each language. If yours is missing, it asks macOS for it, and macOS downloads it from Apple; all Musita gives it is the name of the language.
 
-Learning, if you let Musita control other apps, reads the text field you dictated into, and the names in its window, through Accessibility. That text is compared in memory and dropped; only the corrected word pairs, with which recordings they are in, are saved to `Learned.json` next to the history. Password fields are never read. Picking a name on screen uses Apple's on-device model, nothing remote.
+Learning, if you let Musita control other apps, reads the text field you dictated into, and the names in its window, through Accessibility. That text is compared in memory and dropped; only the corrected word pairs, with which recordings they are in, are saved to `Learned.json` next to the history. Password fields are never read. Names are matched to the ones on screen by comparing letters, with no model involved.
 
 A chat with Claude reads, on this Mac, the files Claude Code keeps of your sessions (`~/.claude/projects`) to find the answer to what you sent. It keeps nothing of the answers; what you send goes to Anthropic, as when you type it, and to Musita's history.
 

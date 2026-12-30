@@ -266,7 +266,7 @@ final class AppModel: ObservableObject {
             if case let .failure(error) = EngineLocator.cohereModel() { problem = error.message }
             return SystemState(microphone: microphoneAccess(), control: ControlAccess.current,
                                whisperModels: EngineLocator.whisperModels().map(\.lastPathComponent), cohereProblem: problem,
-                               modelAvailable: WordChooser.modelIsAvailable, canChat: ChatMode.isAvailable,
+                               modelAvailable: OnDeviceModel.isAvailable, canChat: ChatMode.isAvailable,
                                loginItem: SMAppService.mainApp.status == .enabled)
         }
 

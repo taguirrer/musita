@@ -445,14 +445,3 @@ public final class LearnedStore {
         try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
     }
 }
-
-extension String {
-    /// The sentence around a range with the range blanked out, for asking which word goes there.
-    public func sentence(blanking range: Range<String.Index>) -> String {
-        let ends: Set<Character> = [".", "!", "?", "\n", "…"]
-        let start = self[..<range.lowerBound].lastIndex(where: ends.contains).map { index(after: $0) } ?? startIndex
-        let end = self[range.upperBound...].firstIndex(where: ends.contains).map { index(after: $0) } ?? endIndex
-        return (self[start..<range.lowerBound] + "___" + self[range.upperBound..<end])
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-}

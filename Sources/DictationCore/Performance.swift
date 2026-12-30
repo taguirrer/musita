@@ -266,7 +266,7 @@ public enum PerformanceAdvisor {
             out.append(Suggestion(
                 id: "matchNames.off",
                 title: tr("Desactiva «Ajustar a nombres en pantalla»", "Turn off “Match names on screen”"),
-                detail: tr("Lee la pantalla y consulta el modelo de lenguaje en cada dictado", "Reads the screen and asks the language model on every dictation"),
+                detail: tr("Lee lo escrito en la ventana en cada dictado", "Reads what is written in the window on every dictation"),
                 change: .matchNames(false), speedsUp: true))
         }
         if tier == .light, let file = setup.whisperFile, !file.contains("turbo"), let turbo {

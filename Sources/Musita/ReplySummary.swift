@@ -67,7 +67,7 @@ enum ReplySummary {
 
     static func prewarm() {
         #if canImport(FoundationModels)
-        if #available(macOS 26.0, *), WordChooser.modelIsAvailable {
+        if #available(macOS 26.0, *), OnDeviceModel.isAvailable {
             LanguageModelSession(model: model, instructions: instructions).prewarm()
         }
         #endif
@@ -106,7 +106,7 @@ enum ReplySummary {
 
     private static func ask(_ choices: String) async -> String? {
         #if canImport(FoundationModels)
-        if #available(macOS 26.0, *), WordChooser.modelIsAvailable {
+        if #available(macOS 26.0, *), OnDeviceModel.isAvailable {
             do {
                 let session = LanguageModelSession(model: model, instructions: instructions)
                 return try await session.respond(to: "\(choices)\n\nNumbers to read aloud:",

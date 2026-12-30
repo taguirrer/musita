@@ -1,88 +1,85 @@
 import AppKit
 import ApplicationServices
 import DictationCore
-import NaturalLanguage
 
-/// Where a dictation is going: the app in front, its window, and the names of people and
-/// organisations written in that window (the recipient of an email, the title of a chat).
-/// It is what tells "Matías" from "Mathieu". Read through Accessibility, used on this Mac
-/// only; none of it is kept.
-struct ScreenContext {
-    var app = ""
-    var window = ""
-    var names: [String] = []
+/// What is written around the field a dictation goes to, for `ScreenNames`. Read through
+/// Accessibility, used on this Mac only; none of it is kept.
+enum ScreenContext {
+    private static let textRoles: Set<String> = ["AXStaticText", "AXTextField", "AXTextArea", "AXHeading", "AXLink", "AXButton", "AXCell"]
+    private static let budget: TimeInterval = 0.25
+    private static let mostElements = 3_000
+    private static let mostText = 30_000
 
-    /// Whether a word is one of the names on screen, or part of one.
-    func shows(_ word: String) -> Bool {
-        names.contains { name in
-            name.compare(word, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame
-                || name.split(separator: " ").contains { $0.compare(word, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame }
+    /// The texts around the focused field, nearest first: what shares the smallest part of the
+    /// window with it, then what is beside that part, and so on up to the window. In an app with
+    /// a list of chats, or several side by side, the first ones are the chat being written in.
+    /// Without a field to start from, the whole window at once. Bounded in time and size so it
+    /// can run before a paste.
+    static func read() -> [String] {
+        guard AXIsProcessTrusted(), let app = NSWorkspace.shared.frontmostApplication,
+              app.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return [] }
+        var walk = Walk(deadline: Date().addingTimeInterval(budget))
+        guard let field = FocusedElement.current(timeout: 0.1) else {
+            let element = AXUIElementCreateApplication(app.processIdentifier)
+            AXUIElementSetMessagingTimeout(element, 0.1)
+            guard let window = Self.element(element, kAXFocusedWindowAttribute) else { return [] }
+            return [walk.text(of: [window])].filter { !$0.isEmpty }
+        }
+        var texts: [String] = [], inner = field
+        while !walk.isOver, let outer = element(inner, kAXParentAttribute), string(outer, kAXRoleAttribute) != kAXApplicationRole {
+            let children = Self.children(of: outer)
+            let place = children.firstIndex { CFEqual($0, inner) } ?? children.count
+            // Upwards from the field first: the last messages of a chat are right above it.
+            let around = children[..<place].reversed() + children[min(place + 1, children.count)...]
+            var text = walk.text(of: Array(around))
+            if let title = string(outer, kAXTitleAttribute) { text += "\n" + title }
+            if text.contains(where: \.isLetter) { texts.append(text) }
+            inner = outer
+        }
+        // Last, what the field already holds: an email's quoted thread, or an earlier dictation.
+        if let own = string(field, kAXValueAttribute), !own.isEmpty { texts.append(String(own.prefix(mostText))) }
+        return texts
+    }
+
+    /// Goes through elements for their text, until it runs out of time or has read enough.
+    private struct Walk {
+        let deadline: Date
+        private var seen = 0, length = 0
+
+        init(deadline: Date) { self.deadline = deadline }
+
+        var isOver: Bool { seen >= mostElements || length >= mostText || Date() >= deadline }
+
+        mutating func text(of elements: [AXUIElement]) -> String {
+            var stack = Array(elements.reversed()), parts: [String] = []
+            while !isOver, let next = stack.popLast() {
+                seen += 1
+                if let role = string(next, kAXRoleAttribute), textRoles.contains(role),
+                   let text = [kAXValueAttribute, kAXTitleAttribute, kAXDescriptionAttribute].lazy
+                       .compactMap({ string(next, $0) }).first(where: { !$0.isEmpty }) {
+                    parts.append(String(text.prefix(mostText - length)))
+                    length += text.count
+                }
+                stack += children(of: next)  // the last one is the next out
+            }
+            return parts.joined(separator: "\n")
         }
     }
 
-    private static let textRoles: Set<String> = ["AXStaticText", "AXTextField", "AXHeading", "AXLink", "AXButton", "AXCell"]
-    private static let budget: TimeInterval = 0.2
-    private static let mostElements = 400
-    private static let mostText = 6_000
+    private static func string(_ element: AXUIElement, _ name: String) -> String? { attribute(element, name) as? String }
 
-    /// Reads the window in front. Bounded in time and size so it can run before a paste.
-    static func read() -> ScreenContext {
-        var context = ScreenContext()
-        guard let app = NSWorkspace.shared.frontmostApplication,
-              app.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return context }
-        context.app = app.localizedName ?? ""
-        guard AXIsProcessTrusted() else { return context }
+    private static func children(of element: AXUIElement) -> [AXUIElement] {
+        attribute(element, kAXChildrenAttribute) as? [AXUIElement] ?? []
+    }
 
-        let element = AXUIElementCreateApplication(app.processIdentifier)
-        AXUIElementSetMessagingTimeout(element, 0.1)
-        guard let window = attribute(element, kAXFocusedWindowAttribute) else { return context }
-        let root = window as! AXUIElement
-        context.window = attribute(root, kAXTitleAttribute) as? String ?? ""
-
-        // Breadth first, so headers and recipients come before the depths of a long thread.
-        var queue = [root], text = [context.window], seen = 0, length = 0
-        let deadline = Date().addingTimeInterval(budget)
-        while !queue.isEmpty, seen < mostElements, length < mostText, Date() < deadline {
-            let next = queue.removeFirst()
-            seen += 1
-            if let role = attribute(next, kAXRoleAttribute) as? String, textRoles.contains(role) {
-                for key in [kAXValueAttribute, kAXTitleAttribute, kAXDescriptionAttribute] {
-                    guard let string = attribute(next, key) as? String, !string.isEmpty, string.count <= 300 else { continue }
-                    text.append(string)
-                    length += string.count
-                }
-            }
-            if let children = attribute(next, kAXChildrenAttribute) as? [AXUIElement] { queue.append(contentsOf: children.prefix(60)) }
-        }
-        context.names = names(in: text.joined(separator: "\n"))
-        return context
+    private static func element(_ element: AXUIElement, _ name: String) -> AXUIElement? {
+        guard let value = attribute(element, name), CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
+        return (value as! AXUIElement)
     }
 
     private static func attribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
         var value: CFTypeRef?
         return AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success ? value : nil
-    }
-
-    /// People and organisations named in a text, each once, in order of appearance.
-    static func names(in text: String, limit: Int = 12) -> [String] {
-        let tagger = NLTagger(tagSchemes: [.nameType])
-        tagger.string = text
-        var found: [String] = []
-        tagger.enumerateTags(in: text.startIndex..<text.endIndex, unit: .word, scheme: .nameType,
-                             options: [.omitWhitespace, .omitPunctuation, .joinNames]) { tag, range in
-            if tag == .personalName || tag == .organizationName {
-                let name = String(text[range])
-                if !found.contains(name) { found.append(name) }
-            }
-            return found.count < limit
-        }
-        return found
-    }
-
-    /// The language a sentence is written in, in English ("French"), for the model that picks words.
-    static func language(of text: String) -> String? {
-        guard let code = NLLanguageRecognizer.dominantLanguage(for: text)?.rawValue else { return nil }
-        return Locale(identifier: "en").localizedString(forLanguageCode: code)
     }
 }
 

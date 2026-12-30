@@ -210,12 +210,6 @@ import Testing
         let name = Mishearing(heard: "Valentina", meant: "Valentyna")
         #expect(store.record(name, isWord: { $0 == "Valentina" }, isOrdinary: ordinary, guesses: { _ in ["Valentina"] }) != .nothing)
     }
-
-    @Test func blanksTheWordInItsSentence() {
-        let text = "Primera frase. Hola Matías, te mando el contrato. Y otra más."
-        let range = text.range(of: "Matías")!
-        #expect(text.sentence(blanking: range) == "Hola ___, te mando el contrato.")
-    }
 }
 
 @Suite struct EditPlaceTests {
