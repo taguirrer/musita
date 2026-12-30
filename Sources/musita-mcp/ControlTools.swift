@@ -9,8 +9,10 @@ extension Tools {
 
     private static let asks = "Musita may ask the user on the screen first and wait up to 45 seconds for the answer."
 
-    private func ask(_ request: AssistantRequest) throws -> String {
-        guard AppSettings.assistantsControl else {
+    func ask(_ request: AssistantRequest) throws -> String {
+        // What it is doing is told to whoever may read or control.
+        guard AppSettings.assistantsControl || (request == .state && AppSettings.assistantsReadMore) else {
+            if request == .state { try checkAllowed() }
             throw EngineError("The user hasn't let assistants change anything in Musita. They can in Musita: Settings › Privacy › \"\(tr("Controlar Musita", "Control Musita"))\". It counts at once; don't try to change it another way.")
         }
         do {

@@ -252,6 +252,8 @@ enum Settings {
         set { defaults.set(newValue, forKey: "hadControl") }
     }
 
+    /// Whether AI assistants may read the dictations, the settings and what the app is doing.
+    static var assistantsReadMore: Bool { defaults.bool(forKey: Key.assistantsReadMore) }
     /// Whether AI assistants may change settings and use the app (`AssistantDesk`).
     static var assistantsControl: Bool { defaults.bool(forKey: Key.assistantsControl) }
 

@@ -89,7 +89,7 @@ import Testing
         #expect(mode == 0o600)
         let requests: [AssistantRequest] = [
             .change(setting: "language", value: "es"), .styleApp(app: "Mail", style: nil, drawnOut: true), .delete(ids: [UUID()]),
-            .addSnippet(trigger: "firma", expansion: String(repeating: "línea\n", count: 5000)), .perform(.startMeeting),
+            .addSnippet(trigger: "firma", expansion: String(repeating: "línea\n", count: 5000)), .perform(.startMeeting), .state,
         ]
         for request in requests { try await #expect(ask(request, at: url) == .done("\(request)")) }
         // Several assistants at a time.
@@ -140,7 +140,7 @@ import Testing
     /// give itself more leave or choose what code runs.
     @Test func asksBeforeWhatCantBeTakenLightly() throws {
         let changeable = Dictionary(uniqueKeysWithValues: AppSetting.changeable.map { ($0.key, $0) })
-        for key in [SettingKey.assistantsControl, SettingKey.assistantsReadMore, SettingKey.updateBranch, SettingKey.extraDictionaries, SettingKey.appRules] {
+        for key in [SettingKey.assistantsControl, SettingKey.assistantsReadMore, SettingKey.assistantsReadClipboard, SettingKey.updateBranch, SettingKey.extraDictionaries, SettingKey.appRules] {
             #expect(changeable[key] == nil, "\(key)")
         }
         let asked = [(SettingKey.history, "day"), (SettingKey.history, "forever"), (SettingKey.history, ""), (SettingKey.keepVoice, "off"), (SettingKey.keepVoice, "on"),
@@ -192,6 +192,30 @@ import Testing
         try #expect(library.all().count == 3)
         try #expect(library.find("hola", app: "whats").map(\.text) == ["hola"])
         try #expect(library.find(app: "Notes").isEmpty)
+    }
+
+    // MARK: Clipboard
+
+    @Test func readsTheClipboardWithoutTouchingIt() throws {
+        let url = folder.appendingPathComponent("Clipboard.json"), now = Date()
+        let store = ClipboardStore(url: url, folder: nil)
+        store.add(ClipItem(date: now.addingTimeInterval(-3 * 86_400), kind: .text, text: "Factura de Peña", app: "Mail"))
+        store.add(ClipItem(date: now.addingTimeInterval(-60), kind: .files, text: "/tmp/factura mayo.pdf", app: "Finder"))
+        store.add(ClipItem(date: now, kind: .image, text: "", imageFile: "a.png", app: "Safari"))
+        let before = try Data(contentsOf: url)
+        let all = try ClipboardStore.peek(url, retention: .forever, now: now)
+        #expect(all.map(\.kind) == [.image, .files, .text])
+        #expect(all.filter { $0.matches("pena FACTURA") }.map(\.app) == ["Mail"])
+        #expect(all.filter { $0.matches("factura", app: "find") }.map(\.kind) == [.files])
+        #expect(all.filter { $0.matches("") }.count == 3)
+        // Past the time it is kept for, though the app hasn't deleted it yet.
+        try #expect(ClipboardStore.peek(url, retention: .day, now: now).count == 2)
+        try #expect(Data(contentsOf: url) == before)
+        // A damaged list isn't set aside or mended by who only reads it.
+        try Data("[{".utf8).write(to: url)
+        _ = try? ClipboardStore.peek(url, retention: .forever)
+        try #expect(FileManager.default.contentsOfDirectory(atPath: folder.path) == ["Clipboard.json"])
+        try #expect(ClipboardStore.peek(folder.appendingPathComponent("none.json"), retention: .forever).isEmpty)
     }
 
     // MARK: Log

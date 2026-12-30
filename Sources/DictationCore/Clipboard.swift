@@ -45,6 +45,13 @@ public struct ClipItem: Codable, Identifiable, Equatable {
         }
     }
 
+    /// Whether its text, or the files' paths, have every word of `query`, in any order, case or
+    /// accents, and it was copied in an app with `app` in its name.
+    public func matches(_ query: String, app wanted: String = "") -> Bool {
+        if !wanted.isEmpty, app?.range(of: wanted, options: HistoryLibrary.loosely) == nil { return false }
+        return HistoryLibrary.words(query).allSatisfy { text.range(of: $0, options: HistoryLibrary.loosely) != nil }
+    }
+
     /// Whether it holds the same thing as `other` (a copy of the same text again, say).
     public func sameContent(as other: ClipItem) -> Bool {
         kind == other.kind && text == other.text && (kind != .image || imageFile == other.imageFile)
@@ -90,6 +97,15 @@ public final class ClipboardStore {
         if retention == .off { return self.retention == .off ? 0 : items.count }
         guard let maxAge = retention.maxAge else { return 0 }
         return items.filter { now.timeIntervalSince($0.date) > maxAge }.count
+    }
+
+    /// The same list, for another program than the app that keeps it: nothing is touched. Newest
+    /// first, without what is past `retention`, which the app only deletes while it is open.
+    public static func peek(_ url: URL, retention: HistoryStore.Retention, now: Date = Date()) throws -> [ClipItem] {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let items: [ClipItem] = try SavedList.peek(url, decoder)
+        return items.filter { item in retention.maxAge.map { now.timeIntervalSince(item.date) <= $0 } ?? true }.sorted { $0.date > $1.date }
     }
 
     /// Where an image's PNG is.

@@ -99,7 +99,7 @@ final class DictationController {
     /// What was learned while the pill was busy with a dictation, to be said once it is free.
     private var waitingOffer: (() -> Void)?
     private var isStarting = false
-    private var isTranscribing = false
+    private(set) var isTranscribing = false
     /// Settling the words in doubt of a dictation about to be pasted.
     private var isResolving = false
     private var engine: Transcriber?

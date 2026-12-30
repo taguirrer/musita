@@ -247,6 +247,8 @@ Any other client that starts local (stdio) servers works with that same path. Th
 | `read_statistics` * | How much you dictate, into which apps, and how long you wait for the text |
 | `read_settings` * | What every setting is set to |
 | `read_log` * | What Musita noted as it worked, or only what went wrong |
+| `read_state` * | What Musita is doing now: recording, a meeting or a chat, the engine loaded, downloads, updates and what stops it from working |
+| `read_clipboard` ‡ | The clipboard history: text, images (their size and file) and files (their paths) |
 | `change_setting` † | Changes a setting |
 | `set_app_style` † | Gives an app a style of its own, or takes it away |
 | `edit_dictionary` †, `edit_snippets` † | Add, change or remove a word or a snippet |
@@ -256,14 +258,16 @@ Any other client that starts local (stdio) servers works with that same path. Th
 
 \* Only with **Settings → Privacy → Read my dictations too**, off until you turn it on. It is one switch for every assistant connected, and counts at once.
 
+‡ Only with **Settings → Privacy → Read the clipboard history**, a switch of its own, off until you turn it on. It is everything you copy in any app: what password managers mark as concealed isn't in it, but a password copied from anywhere else is. An assistant can't copy, paste or delete anything there.
+
 † Only with **Settings → Privacy → Control Musita**, also off until you turn it on, and with the app open, as the app is what does it. Before it records, keeps more of what you say or copy, deletes, downloads a model or adds a snippet or a correction, Musita asks you itself, at the top of the screen, and without an answer in 45 seconds nothing happens. The rest is done at once and the pill says so. An assistant can't change its own permissions, the update branch or the extra dictionaries.
 
-- It works with the app closed. It loads its own copy of the model (about 2 GB) for the first file and lets go of it after two minutes unused. An hour of audio takes a minute or two with Cohere Transcribe on an M5.
+- It works with the app closed, except `read_state` and what changes something. It loads its own copy of the model (about 2 GB) for the first file and lets go of it after two minutes unused. An hour of audio takes a minute or two with Cohere Transcribe on an M5.
 - M4A, MP3, WAV, AIFF, FLAC, OGG, Opus, MP4 and MOV work; WebM and MKV don't. Speakers aren't told apart in files, only in meetings recorded with Musita.
 - Meetings are there for as long as **Settings → Privacy → Keep history** says; with it off, they can't be read.
 - A file's transcript isn't saved: it lasts until the assistant closes the server.
 - The first time, macOS may ask whether the assistant's app can open Downloads.
-- **What leaves the Mac:** the audio doesn't. The text the assistant reads goes to whoever runs that assistant. It has no tool to read the clipboard history or the recordings of your voice.
+- **What leaves the Mac:** the audio doesn't. The text the assistant reads goes to whoever runs that assistant. It has no tool to read the recordings of your voice.
 
 ## Where the text goes
 

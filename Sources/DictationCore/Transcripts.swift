@@ -43,8 +43,8 @@ public struct HistoryLibrary {
         return (start > text.startIndex ? "…" : "") + piece + (end < text.endIndex ? "…" : "")
     }
 
-    private static let loosely: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
-    private static func words(_ query: String) -> [String] { query.split(whereSeparator: \.isWhitespace).map(String.init) }
+    static let loosely: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
+    static func words(_ query: String) -> [String] { query.split(whereSeparator: \.isWhitespace).map(String.init) }
 }
 
 /// A long text in parts: assistants cut off a tool's answer when it is too long, without
