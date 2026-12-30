@@ -127,7 +127,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-==== Sparkle 2.11.0 — https://github.com/sparkle-project/Sparkle ====
+==== Sparkle 2.11.2 — https://github.com/sparkle-project/Sparkle ====
 
 Copyright (c) 2006-2013 Andy Matuschak.
 Copyright (c) 2009-2013 Elgato Systems GmbH.

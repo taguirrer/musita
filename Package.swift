@@ -18,8 +18,8 @@ let engines: [Target] = [
 /// Updates the app when it was downloaded rather than built here: see `ReleaseUpdater`.
 let sparkle = Target.binaryTarget(
     name: "Sparkle",
-    url: "https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-for-Swift-Package-Manager.zip",
-    checksum: "f5328479d1cc4474e22ee872b4bba05f1db736490aedf9edfa50cf07f98a6c15")
+    url: "https://github.com/sparkle-project/Sparkle/releases/download/2.11.2/Sparkle-for-Swift-Package-Manager.zip",
+    checksum: "0510ce38ba0f7404ea1898c90eb6126990f995fca74e6d0e6145651e5896fa68")
 
 // Where the frameworks are once inside Musita.app. SwiftPM itself adds the build folder.
 let inTheApp: [LinkerSetting] = [.unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"])]
