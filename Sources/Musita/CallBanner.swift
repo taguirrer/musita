@@ -11,15 +11,17 @@ final class CallBanner {
     private let top: CGFloat
 
     private let panel: NSPanel
-    private let content = BannerContent()
+    private let content: BannerContent
     private let capsule: NSView
     /// The pill's glass, so that the two are seen to be the same app.
     private let look = PillLook.asked
 
     var isShowing: Bool { panel.isVisible }
 
-    init(top: CGFloat = 88) {
+    /// - Parameter widestText: longer lines than this are cut.
+    init(top: CGFloat = 88, widestText: CGFloat = 300) {
         self.top = top
+        content = BannerContent(widestText: widestText)
         panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 360, height: Self.height),
                         styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
         panel.level = .statusBar
@@ -110,7 +112,7 @@ private final class BannerContent: NSView {
     private let close = BannerButton(fill: NSColor(white: 0, alpha: 0.22), ink: .white)
     private var closeSize = NSSize.zero
     private let countdown = CALayer()
-    private static let widestText: CGFloat = 300
+    private let widestText: CGFloat
     /// What lies over clear glass; without it, the wash that smokes the other one.
     var shade: GlassShade? {
         didSet {
@@ -122,7 +124,8 @@ private final class BannerContent: NSView {
         }
     }
 
-    init() {
+    init(widestText: CGFloat) {
+        self.widestText = widestText
         super.init(frame: .zero)
         wantsLayer = true
         layer?.masksToBounds = true
@@ -164,7 +167,7 @@ private final class BannerContent: NSView {
 
     // The cell's size, not the string's: a label keeps a little room around its text.
     private var textWidth: CGFloat {
-        min(max(ceil(title.cell?.cellSize.width ?? 0), ceil(detail.cell?.cellSize.width ?? 0)), Self.widestText)
+        min(max(ceil(title.cell?.cellSize.width ?? 0), ceil(detail.cell?.cellSize.width ?? 0)), widestText)
     }
 
     var width: CGFloat { 16 + 32 + 10 + textWidth + 18 + button.width + (close.isHidden ? 13 : 8 + closeSize.width + 14) }

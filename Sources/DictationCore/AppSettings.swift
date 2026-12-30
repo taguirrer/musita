@@ -90,6 +90,8 @@ public struct AppSetting {
         self.asks = asks
     }
 
+    public var isToggle: Bool { if case .toggle = kind { return true } else { return false } }
+
     /// As the Settings window calls it, for the user.
     public var name: String { tr(spanish, title) }
 
@@ -152,7 +154,7 @@ public struct AppSetting {
     /// the text in its panel, which is the user's and not a setting.
     public static let all: [AppSetting] = [
         // Off, everything stops; on, the clipboard and the calls are watched again.
-        AppSetting(SettingKey.enabled, "Musita is on", "Musita encendida", "The switch in the menu. Off, it doesn't listen to the key or the clipboard.", .toggle(standard: true), asks: .to(["on"])),
+        AppSetting(SettingKey.enabled, "Musita", "Musita", "The switch in the menu. Off, it doesn't listen to the key or the clipboard.", .toggle(standard: true), asks: .to(["on"])),
         // General
         AppSetting(SettingKey.hotkey, "Dictation key", "Tecla de dictado", "macOS virtual key code: 54 is right Command, 61 right Option, 62 right Control, 63 Fn.", .text(standard: "54")),
         AppSetting(UILanguage.key, "Language of the app", "Idioma de la app", "es or en.", .text(standard: UILanguage.system.rawValue), options: UILanguage.allCases.map(\.rawValue)),

@@ -12,8 +12,9 @@ final class AssistantDesk {
 
     private let model: AppModel
     private let openWindow: () -> Void
-    /// Lower than the notices about calls, which can show at the same time.
-    private let banner = CallBanner(top: 150)
+    /// Lower than the notices about calls, which can show at the same time, and wider: what is
+    /// being agreed to has to be read whole.
+    private let banner = CallBanner(top: 150, widestText: 480)
     private var listener: AssistantListener?
     /// Tells apart the question on screen from those before it.
     private var question = 0
@@ -104,7 +105,9 @@ final class AssistantDesk {
 
     private func change(_ key: String, _ written: String, _ reply: @escaping Reply) {
         guard let setting = AppSetting.changeable.first(where: { $0.key == key }) else {
-            return reply(.refused("'\(key)' can't be changed from here. Only the user can, in Musita's Settings, if it is there."))
+            let isThere = AppSetting.all.contains { $0.key == key }
+            return reply(.refused(isThere ? "'\(key)' can't be changed from here: only the user can, in Musita."
+                : "There is no setting '\(key)'. These can be changed: \(AppSetting.changeable.map(\.key).joined(separator: ", "))."))
         }
         var value: String
         let missing: [DownloadableModel]
@@ -116,7 +119,7 @@ final class AssistantDesk {
         guard !(Self.disruptive.contains(key) && controller.isBusy) else {
             return reply(.refused("Musita is busy with a dictation, a meeting or a chat. Try again once it ends."))
         }
-        let shown = tr("«\(setting.name)»", "“\(setting.name)”") + ": \(Self.shown(value, of: setting))"
+        let words = Self.words(value, of: setting)
         let apply = { [weak self] in
             guard let self else { return }
             // The user may have started one since the question came up.
@@ -127,13 +130,13 @@ final class AssistantDesk {
             Log.write("assistants: changed \(key)")
             let result = missing.isEmpty ? "\(setting.title) is now \(setting.value(in: .standard).text)."
                 : "Musita is downloading \(missing.map(\.title).joined(separator: " and ")); \(setting.title) changes by itself once it is here."
-            self.done(result, shown: setting.asks(toSet: value) || !missing.isEmpty ? nil : tr("Tu IA ha cambiado \(shown)", "Your AI changed \(shown)"), reply)
+            self.done(result, shown: setting.asks(toSet: value) || !missing.isEmpty ? nil : words.told, reply)
         }
         // Set again to what it is, there is nothing to ask about.
         let current = setting.value(in: .standard)
         if missing.isEmpty, value.isEmpty ? current.isStandard : value == current.text { return reply(.done("\(setting.title) was already \(current.text).")) }
         guard setting.asks(toSet: value) || !missing.isEmpty else { return apply() }
-        ask(tr("¿Cambiar \(shown)?", "Change \(shown)?"), consequence(of: key, value, missing), tr("Cambiar", "Change"), reply, then: apply)
+        ask(words.question, consequence(of: key, value, missing), words.button, reply, then: apply)
     }
 
     /// What only the app can tell of a value; changes it to how it is stored.
@@ -182,11 +185,25 @@ final class AssistantDesk {
         return needed.filter { !ModelCatalog.isInstalled($0) }
     }
 
+    private static func words(_ value: String, of setting: AppSetting) -> (question: String, button: String, told: String) {
+        let name = setting.name
+        switch value {
+        case "on" where setting.isToggle:
+            return (tr("¿Activar «\(name)»?", "Turn on “\(name)”?"), tr("Activar", "Turn On"), tr("Tu IA ha activado «\(name)»", "Your AI turned on “\(name)”"))
+        case "off" where setting.isToggle:
+            return (tr("¿Desactivar «\(name)»?", "Turn off “\(name)”?"), tr("Desactivar", "Turn Off"), tr("Tu IA ha desactivado «\(name)»", "Your AI turned off “\(name)”"))
+        default:
+            let shown = shown(value, of: setting)
+            return (tr("¿Cambiar «\(name)» a «\(shown)»?", "Change “\(name)” to “\(shown)”?"), tr("Cambiar", "Change"),
+                    tr("Tu IA ha cambiado «\(name)» a «\(shown)»", "Your AI changed “\(name)” to “\(shown)”"))
+        }
+    }
+
     private static func shown(_ value: String, of setting: AppSetting) -> String {
         switch (setting.key, value) {
         case (_, ""): return tr("el habitual", "the usual one")
-        case (_, "on"): return tr("sí", "on")
-        case (_, "off"): return tr("no", "off")
+        case (SettingKey.history, "off"): return tr("no guardar", "don't keep")
+        case (_, "off"): return tr("nada", "nothing")
         case (SettingKey.history, "forever"): return tr("siempre", "always")
         case (SettingKey.history, "month"): return tr("30 días", "30 days")
         case (SettingKey.history, "day"): return tr("24 horas", "24 hours")
@@ -236,7 +253,7 @@ final class AssistantDesk {
         }
         if value.isEmpty {
             defaults.removeObject(forKey: key)
-        } else if case .toggle = AppSetting.all.first(where: { $0.key == key })?.kind {
+        } else if AppSetting.all.first(where: { $0.key == key })?.isToggle == true {
             defaults.set(on, forKey: key)
         } else {
             defaults.set(value, forKey: key)
@@ -404,8 +421,8 @@ final class AssistantDesk {
         let found = controller.history.items.filter { ids.contains($0.id) }
         guard !found.isEmpty else { return reply(.refused("None of those is in the history.")) }
         let meetings = found.filter { $0.isMeeting == true }.count, dictations = found.count - meetings
-        let what = [dictations > 0 ? tr("\(dictations) dictado(s)", "\(dictations) dictation(s)") : nil,
-                    meetings > 0 ? tr("\(meetings) reunión(es)", "\(meetings) meeting(s)") : nil].compactMap { $0 }.joined(separator: tr(" y ", " and "))
+        let what = [dictations == 0 ? nil : dictations == 1 ? tr("1 dictado", "1 dictation") : tr("\(dictations) dictados", "\(dictations) dictations"),
+                    meetings == 0 ? nil : meetings == 1 ? tr("1 reunión", "1 meeting") : tr("\(meetings) reuniones", "\(meetings) meetings")].compactMap { $0 }.joined(separator: tr(" y ", " and "))
         ask(tr("¿Borrar \(what)?", "Delete \(what)?"), Self.forGood, tr("Borrar", "Delete"), reply) { [weak self] in
             guard let self else { return }
             found.forEach { self.model.remove($0) }
