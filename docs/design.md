@@ -32,7 +32,7 @@ dictation key ─▶ HotkeyMonitor ─▶ HotkeyStateMachine ─▶ DictationCon
 | `WhisperFramework`, `TranscribeCpp` | The engines, as binary frameworks their own projects publish, pinned by checksum. |
 | `Musita` | The menu bar app: recording, key, paste, pill, menu, and the SwiftUI window (`Views/`) fed by `AppModel`. |
 | `musita-cli` | Runs the engines, cleanup and dictionary on audio files. Needs no permission, so it is how an install is checked. |
-| `musita-mcp` | The MCP server AI assistants start: reads the meetings in the history and transcribes audio files; the dictations, vocabulary, settings and log too if the user allows it, asked at each call. A program of its own, inside the bundle, so it works with the app closed and `build-app.sh`, which quits `Musita` by name to update it, leaves it alone. The protocol is written by hand (`MCPServer`) because the official SDK needs macOS 15. |
+| `musita-mcp` | The MCP server AI assistants start: reads the meetings in the history and transcribes audio files; the dictations, vocabulary, settings and log too if the user allows it, asked at each call. What it is asked to change it passes to the open app ("Assistants ask the app, and the app asks the user"). A program of its own, inside the bundle, so it works with the app closed and `build-app.sh`, which quits `Musita` by name to update it, leaves it alone. The protocol is written by hand (`MCPServer`) because the official SDK needs macOS 15. |
 
 ## Decisions
 
@@ -360,6 +360,14 @@ With 116 vowels of those dictations made a second longer by repeating their midd
 | Ordinary speech written drawn out | 1 of 200 | 1 of 200 |
 
 Up to four times in eighteen the word next to it was drawn out instead ("muyyy guapa"), more often with Whisper, whose times are looser; the letter can also be another vowel of the same word. `musita-cli --drawn-out` shows what is heard in a recording. The word times cost Cohere nothing; Whisper has to write them among the words, which changes a word or a comma in one clip of ten and leaves its error rate as it was (2.84 % and 2.88 %), so they are only asked for when some app wants drawn-out vowels.
+
+### Assistants ask the app, and the app asks the user
+
+`musita-mcp` changes nothing itself. The app keeps the history, the learned words and the clipboard in memory and would write over a file changed under it, and most settings only count once the app is told. So the server passes each request to the open app over a socket in its folder that only this user can open (`AssistantChannel`), a line of JSON each way, and `AssistantDesk` does it with the functions the window's own controls use.
+
+It is off until the user turns on *Control Musita*, apart from letting assistants read: with it off, the app doesn't even listen. Some things then still wait for a click on a notice at the top of the screen, and no answer is a no: recording, keeping more, deleting, downloading, and adding a snippet or a correction. An assistant reads meetings, mail and web pages, any of which can carry a sentence written to be obeyed, and its own app may have been told not to ask any more. A snippet is on the list because it is typed wherever its words are dictated, a terminal included. Which settings ask is in `AppSetting`, next to what each one means, so that a new one has to say.
+
+Its own permissions, the update branch (what code is built and run) and the extra dictionaries (what files are read) can't be changed this way at all. Any program the user runs can write to the socket, as it can already write to the preferences; the questions are what stands between one and the microphone.
 
 ### What is kept
 

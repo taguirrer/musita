@@ -252,6 +252,9 @@ enum Settings {
         set { defaults.set(newValue, forKey: "hadControl") }
     }
 
+    /// Whether AI assistants may change settings and use the app (`AssistantDesk`).
+    static var assistantsControl: Bool { defaults.bool(forKey: Key.assistantsControl) }
+
     static let clipboardURL = EngineLocator.supportFolder.appendingPathComponent("Clipboard.json")
     /// Images copied, one PNG each, next to `Clipboard.json`.
     static let clipboardFolder = EngineLocator.supportFolder.appendingPathComponent("Clipboard")
@@ -264,6 +267,8 @@ enum Settings {
     static let finishingURL = EngineLocator.supportFolder.appendingPathComponent(".finishing")
     /// Locked by the copy of the app that is running: see `InstanceLock`.
     static let runningURL = EngineLocator.supportFolder.appendingPathComponent(".running")
+    /// Where assistants ask for things: see `AssistantDesk`.
+    static let assistantsURL = EngineLocator.assistantsSocket
     /// How long recent dictations took: timings only.
     static let performanceURL = EngineLocator.supportFolder.appendingPathComponent("Performance.json")
 

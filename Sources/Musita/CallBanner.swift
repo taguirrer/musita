@@ -1,24 +1,27 @@
 import AppKit
 import DictationCore
 
-/// A notice about a call, at the top of the screen: the app's icon, what is happening and a
+/// A notice about a call, or a question an assistant raises, at the top of the screen: the app's icon, what is happening and a
 /// button. Larger than the pill, and up there, because nobody looks at the Dock on joining a
 /// call. It stays until it is answered or taken back, can be dragged out of the way, and never
 /// takes focus.
 final class CallBanner {
     private static let height: CGFloat = 54
     /// Below the menu bar, with room for the notice other apps put at the top on a call (Notion's).
-    private static let top: CGFloat = 88
+    private let top: CGFloat
 
     private let panel: NSPanel
-    private let content = BannerContent()
+    private let content: BannerContent
     private let capsule: NSView
     /// The pill's glass, so that the two are seen to be the same app.
     private let look = PillLook.asked
 
     var isShowing: Bool { panel.isVisible }
 
-    init() {
+    /// - Parameter widestText: longer lines than this are cut.
+    init(top: CGFloat = 88, widestText: CGFloat = 300) {
+        self.top = top
+        content = BannerContent(widestText: widestText)
         panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 360, height: Self.height),
                         styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
         panel.level = .statusBar
@@ -85,7 +88,7 @@ final class CallBanner {
         }
         let size = NSSize(width: content.width, height: Self.height)
         let area = (NSScreen.main ?? NSScreen.screens.first)?.visibleFrame ?? NSRect(origin: .zero, size: size)
-        panel.setFrame(NSRect(x: (area.midX - size.width / 2).rounded(), y: area.maxY - Self.top - size.height,
+        panel.setFrame(NSRect(x: (area.midX - size.width / 2).rounded(), y: area.maxY - top - size.height,
                               width: size.width, height: size.height), display: true)
         capsule.frame = NSRect(origin: .zero, size: size)
         content.frame = capsule.bounds
@@ -109,7 +112,7 @@ private final class BannerContent: NSView {
     private let close = BannerButton(fill: NSColor(white: 0, alpha: 0.22), ink: .white)
     private var closeSize = NSSize.zero
     private let countdown = CALayer()
-    private static let widestText: CGFloat = 300
+    private let widestText: CGFloat
     /// What lies over clear glass; without it, the wash that smokes the other one.
     var shade: GlassShade? {
         didSet {
@@ -121,7 +124,8 @@ private final class BannerContent: NSView {
         }
     }
 
-    init() {
+    init(widestText: CGFloat) {
+        self.widestText = widestText
         super.init(frame: .zero)
         wantsLayer = true
         layer?.masksToBounds = true
@@ -163,7 +167,7 @@ private final class BannerContent: NSView {
 
     // The cell's size, not the string's: a label keeps a little room around its text.
     private var textWidth: CGFloat {
-        min(max(ceil(title.cell?.cellSize.width ?? 0), ceil(detail.cell?.cellSize.width ?? 0)), Self.widestText)
+        min(max(ceil(title.cell?.cellSize.width ?? 0), ceil(detail.cell?.cellSize.width ?? 0)), widestText)
     }
 
     var width: CGFloat { 16 + 32 + 10 + textWidth + 18 + button.width + (close.isHidden ? 13 : 8 + closeSize.width + 14) }

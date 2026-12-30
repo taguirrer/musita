@@ -593,6 +593,13 @@ final class AppModel: ObservableObject {
         return entry.id
     }
 
+    /// Adds an entry as it is. False if it couldn't be saved.
+    func add(_ entry: PersonalDictionary.Entry) -> Bool {
+        loadLists()
+        entries.append(entry)
+        return saveDictionary()
+    }
+
     func removeEntry(_ id: UUID) {
         let term = entries.first { $0.id == id }?.term
         entries.removeAll { $0.id == id }
@@ -611,12 +618,14 @@ final class AppModel: ObservableObject {
                 })
     }
 
-    private func saveDictionary() {
-        guard !isPreview else { return }
+    @discardableResult private func saveDictionary() -> Bool {
+        guard !isPreview else { return true }
         do {
             try PersonalDictionary(entries: entries).save(to: Settings.dictionaryURL)
+            return true
         } catch {
             Log.error("dictionary: \(error.localizedDescription)")
+            return false
         }
     }
 
@@ -656,6 +665,17 @@ final class AppModel: ObservableObject {
         return snippet.id
     }
 
+    /// Has `trigger` write `expansion`, in place of what it wrote. False if it couldn't be saved.
+    func setSnippet(_ trigger: String, _ expansion: String) -> Bool {
+        loadLists()
+        if let index = snippets.firstIndex(where: { $0.trigger.localizedCaseInsensitiveCompare(trigger) == .orderedSame }) {
+            snippets[index].expansion = expansion
+        } else {
+            snippets.append(Snippet(trigger: trigger, expansion: expansion))
+        }
+        return saveSnippets()
+    }
+
     func removeSnippet(_ id: UUID) {
         snippets.removeAll { $0.id == id }
         saveSnippets()
@@ -672,12 +692,14 @@ final class AppModel: ObservableObject {
                 })
     }
 
-    private func saveSnippets() {
-        guard !isPreview else { return }
+    @discardableResult private func saveSnippets() -> Bool {
+        guard !isPreview else { return true }
         do {
             try Snippets.save(snippets.filter { !$0.trigger.isEmpty || !$0.expansion.isEmpty }, to: Settings.snippetsURL)
+            return true
         } catch {
             Log.error("snippets: \(error.localizedDescription)")
+            return false
         }
     }
 

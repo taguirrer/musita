@@ -8,6 +8,9 @@ public enum EngineLocator {
 
     public static let supportFolder = home.appendingPathComponent("Library/Application Support/Musita")
 
+    /// Where the open app listens to what assistants ask for: see `AssistantChannel`.
+    public static let assistantsSocket = supportFolder.appendingPathComponent(".assistants")
+
     // MARK: Cohere Transcribe (transcribe.cpp)
 
     /// A folder whose `models/` may hold the Cohere Transcribe model, besides the app's own:
