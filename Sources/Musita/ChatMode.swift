@@ -455,7 +455,7 @@ final class ChatMode {
         let isShort = Audio.seconds(phrase) < SpokenLanguage.short
         do {
             let text = try languages.transcribe(likely: isShort ? spoken.usual ?? languages.retry : nil) {
-                try engine.transcribe(phrase, language: $0, vocabulary: engine.usesVocabulary ? dictionary.vocabulary : [])
+                try engine.hearAddresses(phrase, language: $0, vocabulary: engine.usesVocabulary ? dictionary.vocabulary : [], timings: false).text
             }
             guard !TextCleaner.isInvention(text) else { return "" }
             if !isShort { spoken.heard(text) }

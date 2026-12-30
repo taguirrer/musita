@@ -119,7 +119,7 @@ final class FileTranscriptions {
             if Audio.mayHoldSpeech(speech, silenceLevel: Self.silenceLevel), voiceDetector?.mayHoldVoice(speech) ?? true {
                 var words: [TimedWord] = []
                 let heard = try guardian.transcribe {
-                    let heard = try engine.hear(speech, language: $0, vocabulary: vocabulary, timings: !isLast)
+                    let heard = try engine.hearAddresses(speech, language: $0, vocabulary: vocabulary, timings: !isLast)
                     words = heard.words
                     return heard.text
                 }

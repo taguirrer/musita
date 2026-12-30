@@ -90,7 +90,7 @@ do {
     let hear = { (audio: [Float], vocabulary: [String], before: String, carry: inout SentenceCarry, isLast: Bool) in
         var words: [TimedWord] = []
         let text = try languages.transcribe {
-            let heard = try engine.hear(audio, language: $0, vocabulary: vocabulary, timings: drawnOut || !isLast)
+            let heard = try engine.hearAddresses(audio, language: $0, vocabulary: vocabulary, timings: drawnOut || !isLast)
             words = heard.words
             return heard.text
         }
@@ -119,7 +119,7 @@ do {
                 guard Audio.mayHoldSpeech(speech, silenceLevel: 0.004), voiceDetector?.mayHoldVoice(speech) ?? true else { continue }
                 var words: [TimedWord] = []
                 let text = try languages.transcribe {
-                    let heard = try engine.hear(speech, language: $0, vocabulary: engine.usesVocabulary ? dictionary.vocabulary : [], timings: true)
+                    let heard = try engine.hearAddresses(speech, language: $0, vocabulary: engine.usesVocabulary ? dictionary.vocabulary : [], timings: true)
                     words = heard.words
                     return heard.text
                 }
