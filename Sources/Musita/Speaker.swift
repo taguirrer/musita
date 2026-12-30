@@ -5,7 +5,8 @@ import DictationCore
 
 /// Reads the panel's text aloud with the voices macOS has, on this Mac and with nothing to
 /// download. Which one is up to `SpeechVoice`: a better one the user adds in System Settings is
-/// used by itself.
+/// used by itself. Someone who has a voice made from their own can have it read instead, with
+/// macOS's to fall back on: see `OwnVoiceReader`.
 final class Speaker: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
     enum State: Equatable {
         case idle
@@ -29,6 +30,8 @@ final class Speaker: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
     private var synthesizer: AVSpeechSynthesizer?
     /// What plays the voice when it has to be louder; nil when macOS does.
     private var louder: LouderVoice?
+    /// Instead of both, when it is the user's own voice that reads.
+    private var ownVoice: OwnVoiceReader?
 
     /// A speaker frozen in one state, for screenshots.
     init(preview: State = .idle) {
@@ -61,14 +64,15 @@ final class Speaker: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
     /// Holds the reading where it is.
     func pause() {
         guard state == .speaking, !isPaused else { return }
-        if let louder { louder.pause() } else if synthesizer?.pauseSpeaking(at: .immediate) != true { return }
+        if let ownVoice { ownVoice.pause() } else if let louder { louder.pause() }
+        else if synthesizer?.pauseSpeaking(at: .immediate) != true { return }
         isPaused = true
     }
 
     func resume() {
         guard isPaused else { return }
         isPaused = false
-        if let louder { louder.resume() } else { synthesizer?.continueSpeaking() }
+        if let ownVoice { ownVoice.resume() } else if let louder { louder.resume() } else { synthesizer?.continueSpeaking() }
     }
 
     func togglePause() { isPaused ? resume() : pause() }
@@ -88,7 +92,33 @@ final class Speaker: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
 
     private func speak(_ text: String, louderBy decibels: Float) {
         lastText = text
-        guard let voice = Self.voice(for: SpeechVoice.language(of: text)) else {
+        let language = SpeechVoice.language(of: text)
+        if Settings.ownVoice, OwnVoiceReader.isInstalled, (language ?? UILanguage.current.rawValue) == "es" {
+            speakInOwnVoice(text, louderBy: decibels)
+        } else {
+            speak(text, of: text, language: language, louderBy: decibels)
+        }
+    }
+
+    private func speakInOwnVoice(_ text: String, louderBy decibels: Float) {
+        Log.write("voice: reading \(text.count) characters with the user's own")
+        reading = text
+        state = .preparing
+        let reader = OwnVoiceReader(text, louderBy: decibels)
+        ownVoice = reader
+        reader.onStart = { [weak self] in self?.state = .speaking }
+        reader.onEnd = { [weak self] in self?.finish(.idle) }
+        reader.onFailure = { [weak self] rest in
+            self?.ownVoice = nil
+            self?.isPaused = false
+            self?.speak(rest, of: text, language: "es", louderBy: decibels)
+        }
+        reader.start()
+    }
+
+    /// With a voice of macOS's. `text` is what is left to read of `whole`.
+    private func speak(_ text: String, of whole: String, language: String?, louderBy decibels: Float) {
+        guard let voice = Self.voice(for: language) else {
             return finish(.failed(tr("macOS no tiene ninguna voz instalada. Añade una en Ajustes del Sistema › Accesibilidad › Lectura y voz.",
                                      "macOS has no voice installed. Add one in System Settings › Accessibility › Read & Speak.")))
         }
@@ -98,7 +128,7 @@ final class Speaker: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
         let synthesizer = AVSpeechSynthesizer()
         synthesizer.delegate = self
         self.synthesizer = synthesizer
-        reading = text
+        reading = whole
         state = .preparing
         if decibels > 0 {
             let louder = LouderVoice(decibels: decibels)
@@ -109,7 +139,7 @@ final class Speaker: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
             louder.onFailure = { [weak self, weak louder] in
                 guard let self, let louder, self.louder === louder else { return }
                 self.stop()
-                self.speak(text, louderBy: 0)
+                self.speak(text, of: whole, language: language, louderBy: 0)
             }
             synthesizer.write(utterance) { buffer in
                 if Thread.isMainThread { louder.add(buffer) } else { DispatchQueue.main.async { louder.add(buffer) } }
@@ -130,6 +160,8 @@ final class Speaker: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
         synthesizer = nil
         louder?.stop()
         louder = nil
+        ownVoice?.stop()
+        ownVoice = nil
         isPaused = false
         self.state = state
     }

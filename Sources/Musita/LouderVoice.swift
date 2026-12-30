@@ -1,7 +1,7 @@
 import AVFoundation
 import DictationCore
 
-/// Plays what a speech synthesizer writes louder than it does by itself: a voice already reads at
+/// Plays what a speech synthesizer writes, or the user's own voice, louder than by itself: a voice already reads at
 /// its full volume, so where the output's has been turned down it can only be made up for here.
 /// Its loudest peaks would go over the top, and a limiter holds them. On the main thread.
 final class LouderVoice {
@@ -55,6 +55,15 @@ final class LouderVoice {
         guard isFirst else { return }
         play()
         if !isOver { onStart() }
+    }
+
+    /// The next piece of a voice that comes as plain samples.
+    func add(_ samples: [Float], rate: Int) {
+        guard !samples.isEmpty, let format = AVAudioFormat(standardFormatWithSampleRate: Double(rate), channels: 1),
+              let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(samples.count)) else { return }
+        buffer.frameLength = buffer.frameCapacity
+        samples.withUnsafeBufferPointer { buffer.floatChannelData![0].update(from: $0.baseAddress!, count: samples.count) }
+        add(buffer)
     }
 
     /// There is no more to come.

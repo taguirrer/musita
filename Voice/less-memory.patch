@@ -1,0 +1,16 @@
+diff --git a/Sources/MLXAudioTTS/Models/Qwen3TTS/Qwen3TTSSpeechTokenizer.swift b/Sources/MLXAudioTTS/Models/Qwen3TTS/Qwen3TTSSpeechTokenizer.swift
+index fabd142c..43eef21a 100644
+--- a/Sources/MLXAudioTTS/Models/Qwen3TTS/Qwen3TTSSpeechTokenizer.swift
++++ b/Sources/MLXAudioTTS/Models/Qwen3TTS/Qwen3TTSSpeechTokenizer.swift
+@@ -977,7 +977,10 @@ final class Qwen3TTSSpeechTokenizerDecoder: Module {
+     func primeStreamingState(referenceCodes: MLXArray, contextSize: Int = 25) {
+         let time = referenceCodes.dim(2)
+         guard contextSize > 0, time > 0 else { return }
+-        _ = streamingStep(referenceCodes[0..., 0..., max(0, time - contextSize)...])
++        // Each step goes on exactly from the one before: small ones sound the same and take far less memory.
++        for start in stride(from: max(0, time - contextSize), to: time, by: 4) {
++            _ = streamingStep(referenceCodes[0..., 0..., start ..< min(start + 4, time)])
++        }
+     }
+ 
+     /// Incrementally decode only new codec tokens.

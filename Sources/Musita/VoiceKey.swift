@@ -47,6 +47,17 @@ enum VoiceKey {
         return store(key) ? key : nil
     }
 
+    /// The one of the voice made from the user's that reads aloud (`OwnVoiceReader`). It has its
+    /// own, so deleting the recordings' leaves it. It is made with the voice, not here.
+    static func readingVoice() -> SymmetricKey? {
+        let (status, output) = security(["find-generic-password", "-s", "io.github.taguirrer.musita.reading-voice", "-a", "voice", "-w"])
+        guard status == 0, let raw = Data(base64Encoded: output.trimmingCharacters(in: .whitespacesAndNewlines)), raw.count == 32 else {
+            Log.write("voice: no key for the reading voice (\(status))")
+            return nil
+        }
+        return SymmetricKey(data: raw)
+    }
+
     private static func store(_ key: SymmetricKey) -> Bool {
         let text = key.withUnsafeBytes { Data($0) }.base64EncodedString()
         // As a command on its input: arguments can be seen by every program on the Mac.

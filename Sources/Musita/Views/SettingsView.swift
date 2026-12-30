@@ -33,6 +33,7 @@ struct SettingsView: View {
     @AppStorage(Settings.Key.takeBack) private var takeBack = true
     @AppStorage(Settings.Key.sounds) private var sounds = true
     @AppStorage(Settings.Key.lowerVolume) private var lowerVolume = false
+    @AppStorage(Settings.Key.ownVoice) private var ownVoice = false
     @AppStorage(Settings.Key.engine) private var engine = EngineChoice.automatic.rawValue
     @AppStorage(Settings.Key.whisperModel) private var whisperModel = ""
     @AppStorage(Settings.Key.inputDevice) private var inputDevice = ""
@@ -69,6 +70,7 @@ struct SettingsView: View {
     /// then too, as after downloading a better one.
     @State private var readingVoice: SpeechVoice?
     @State private var hasReadVoice = false
+    private let hasOwnVoice = OwnVoiceReader.isInstalled
     /// The output in use, if its volume can't be lowered.
     @State private var fixedOutput: String?
     /// The assistants that can use Musita, read from their files.
@@ -264,6 +266,12 @@ struct SettingsView: View {
             }
             .help(tr("Musita lee con la mejor voz que tenga macOS para el idioma del texto. Para descargar otra: Ajustes del Sistema › Accesibilidad › Lectura y voz › Voz del sistema.",
                      "Musita reads with the best voice macOS has for the text's language. To download another: System Settings › Accessibility › Read & Speak › System voice."))
+            if hasOwnVoice {
+                SettingRow("person.wave.2", tr("Leer con tu voz cercana", "Read in your close voice"),
+                           tr("En español · usa unos 3,5 GB de memoria mientras lee", "In Spanish · takes about 3.5 GB of memory while it reads")) { Toggle("", isOn: $ownVoice) }
+                    .help(tr("La voz hecha a partir de la tuya, que suena a alguien cercano. Se hace en tu Mac. Los textos en otros idiomas, y cualquiera si esta voz falla, los lee la de macOS.",
+                             "The voice made from yours, which sounds like someone close to you. It works on your Mac. Texts in other languages, and any text if this voice fails, are read by macOS's."))
+            }
         }
         Card {
             SettingRow("power", tr("Abrir al iniciar sesión", "Open at login"), nil) {

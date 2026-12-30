@@ -39,6 +39,7 @@ enum Settings {
         static let chatReading = "chatReading"
         static let chatWaits = "chatWaitsForWord"
         static let chatSending = "chatSending"
+        static let ownVoice = "readWithOwnVoice"
     }
 
     private static let defaults = UserDefaults.standard
@@ -99,6 +100,10 @@ enum Settings {
 
     /// After an answer, chat mode writes nothing until it is told "escribe".
     static var chatWaits: Bool { defaults.bool(forKey: Key.chatWaits) }
+
+    /// Read texts in Spanish with the voice made from the user's, if there is one: see `OwnVoiceReader`.
+    /// Off unless asked for: it takes 3.5 GB while it reads.
+    static var ownVoice: Bool { defaults.bool(forKey: Key.ownVoice) }
 
     /// Turn the Mac's volume down while recording, and back up after: see `VolumeDucker`.
     static var lowerVolume: Bool { defaults.bool(forKey: Key.lowerVolume) }
