@@ -1,29 +1,36 @@
 import AVFoundation
 import Foundation
 
-/// The meetings in the app's history, for another program to read. Never writes.
-public struct MeetingLibrary {
+/// The meetings in the app's history, or the dictations, for another program to read. Never writes.
+public struct HistoryLibrary {
+    public enum Kind { case meetings, dictations }
+
     private let history: URL
+    private let kind: Kind
 
     /// - Parameter history: the app's `History.json`.
-    public init(history: URL) { self.history = history }
+    public init(history: URL, of kind: Kind) {
+        self.history = history
+        self.kind = kind
+    }
 
     /// Newest first.
     public func all() throws -> [Dictation] {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         let items: [Dictation] = try SavedList.peek(history, decoder)
-        return items.filter { $0.isMeeting == true }.sorted { $0.date > $1.date }
+        return items.filter { ($0.isMeeting == true) == (kind == .meetings) }.sorted { $0.date > $1.date }
     }
 
-    /// The meetings between two moments whose text has every word of `query`, in any order,
-    /// case or accents.
-    public func find(_ query: String = "", since: Date? = nil, until: Date? = nil) throws -> [Dictation] {
+    /// Those between two moments whose text has every word of `query`, in any order, case or accents.
+    /// - Parameter app: part of the name of the app dictated into.
+    public func find(_ query: String = "", app: String = "", since: Date? = nil, until: Date? = nil) throws -> [Dictation] {
         let words = Self.words(query)
-        return try all().filter { meeting in
-            if let since, meeting.date < since { return false }
-            if let until, meeting.date >= until { return false }
-            return words.allSatisfy { meeting.text.range(of: $0, options: Self.loosely) != nil }
+        return try all().filter { item in
+            if let since, item.date < since { return false }
+            if let until, item.date >= until { return false }
+            if !app.isEmpty, item.app?.range(of: app, options: Self.loosely) == nil { return false }
+            return words.allSatisfy { item.text.range(of: $0, options: Self.loosely) != nil }
         }
     }
 

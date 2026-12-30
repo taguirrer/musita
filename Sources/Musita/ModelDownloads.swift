@@ -142,7 +142,7 @@ final class ModelDownloads: ObservableObject {
     private func finish(_ file: String, _ failure: Failure?) {
         tasks[file] = nil
         jobs[file] = nil
-        Log.write("download: \(file) \(failure.map { $0.cancelled ? "cancelled" : "failed: \($0.message)" } ?? "done")")
+        if let failure, !failure.cancelled { Log.error("download: \(file) failed: \(failure.message)") } else { Log.write("download: \(file) \(failure == nil ? "done" : "cancelled")") }
         for done in waiting.removeValue(forKey: file) ?? [] { done(failure) }
     }
 }

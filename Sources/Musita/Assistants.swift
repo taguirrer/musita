@@ -54,7 +54,7 @@ enum Assistant: String, CaseIterable, Identifiable {
             guard let text = try? String(contentsOf: assistant.configURL, encoding: .utf8),
                   let renamed = AssistantConfig.renamingFormer(in: text, assistant.format, command: server.path) else { continue }
             do { try assistant.edit { _ in renamed } } catch {
-                Log.write("assistants: \(assistant.rawValue) still has the former name: \(error.localizedDescription)")
+                Log.error("assistants: \(assistant.rawValue) still has the former name: \(error.localizedDescription)")
             }
         }
     }

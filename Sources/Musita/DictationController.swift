@@ -341,7 +341,7 @@ final class DictationController {
                     }
                 }
             case let .failure(error):
-                Log.write("engine: \(error.localizedDescription)")
+                Log.error("engine: \(error.localizedDescription)")
                 DispatchQueue.main.async {
                     guard generation == self.loadGeneration else { return }
                     if let own, let engine = TeachableEngine(modelFile: own.lastPathComponent) {
@@ -473,7 +473,7 @@ final class DictationController {
                     self.previewEngine = light
                 }
             case let .failure(error):
-                Log.write("preview: \(error.localizedDescription)")
+                Log.error("preview: \(error.localizedDescription)")
             }
         }
     }
@@ -885,7 +885,7 @@ final class DictationController {
     /// says why.
     private func microphoneFailed(_ failure: Error, id: Int) {
         let why = failure.localizedDescription
-        Log.write("recording: \(why)")
+        Log.error("recording: \(why)")
         guard isEnabled, recordingID == id else { return }
         if isRecording {
             machine.reset()
@@ -902,7 +902,7 @@ final class DictationController {
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.deadInputSeconds) { [weak self] in
             guard let self, self.isRecording, self.recordingID == id, self.loudest < AudioInputs.deadLevel else { return }
             self.warnedDeadInput = true
-            Log.write("recording: no audio from the microphone")
+            Log.error("recording: no audio from the microphone")
             self.warnDeadInput()
         }
     }
@@ -1224,7 +1224,7 @@ final class DictationController {
         if meeting == nil {
             let peak = Audio.peakLevel(samples)
             guard peak >= AudioInputs.deadLevel else {
-                Log.write(String(format: "recording: %.1f s and no audio from the microphone", seconds))
+                Log.error(String(format: "recording: %.1f s and no audio from the microphone", seconds))
                 return warnDeadInput()
             }
             guard peak >= Self.silenceLevel else {
@@ -1304,7 +1304,7 @@ final class DictationController {
                                      paste: paste, isRewrite: isRewrite)
                     }
                 case let .failure(error):
-                    Log.write("dictation: \(error.localizedDescription)")
+                    Log.error("dictation: \(error.localizedDescription)")
                     self.hud.flash(error.localizedDescription, seconds: 3)
                     // Cohere Transcribe may be left in a bad state; a reload clears it.
                     if engine is TranscribeCppEngine { self.reloadEngine() }
@@ -1423,7 +1423,7 @@ final class DictationController {
                 store.prune()
                 Log.write(String(format: "voice: kept %.1f s of audio", Audio.seconds(sample.audio)))
             } catch {
-                Log.write("voice: \(error.localizedDescription)")
+                Log.error("voice: \(error.localizedDescription)")
                 self.warnVoiceNotKept()
             }
             DispatchQueue.main.async { self.onChange() }
@@ -1451,7 +1451,7 @@ final class DictationController {
                 Log.write("voice: reviewed, \(edits.corrections.count) fix(es)"
                     + (edits.unexplained ? ", other changes: not for training" : ""))
             } catch {
-                Log.write("voice: \(error.localizedDescription)")
+                Log.error("voice: \(error.localizedDescription)")
             }
         }
     }
@@ -1466,7 +1466,7 @@ final class DictationController {
                 try store.exclude(ids, key: key)
                 Log.write("voice: \(ids.count) recording(s) left out of training")
             } catch {
-                Log.write("voice: \(error.localizedDescription)")
+                Log.error("voice: \(error.localizedDescription)")
             }
         }
     }
@@ -1614,7 +1614,7 @@ final class DictationController {
         let store = voice
         voiceQueue.async {
             let saved = Settings.keepVoice && VoiceKey.get().map { key in (try? store.save(sample, key: key)) != nil } == true
-            Log.write(saved ? String(format: "practice: kept %.1f s of audio", Audio.seconds(sample.audio)) : "practice: couldn't keep the recording")
+            if saved { Log.write(String(format: "practice: kept %.1f s of audio", Audio.seconds(sample.audio))) } else { Log.error("practice: couldn't keep the recording") }
             DispatchQueue.main.async {
                 if saved { self.learned.practiced(id: pair.id, recording: sample.id) }
                 done(saved)

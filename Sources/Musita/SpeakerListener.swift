@@ -33,7 +33,7 @@ final class SpeakerListener {
             case let .success(seconds):
                 self.engine = engine
                 Log.write(String(format: "speakers: loaded in %.1f s", seconds))
-            case let .failure(error): Log.write("speakers: \(error.localizedDescription)")
+            case let .failure(error): Log.error("speakers: \(error.localizedDescription)")
             }
         }
         return true
@@ -50,7 +50,7 @@ final class SpeakerListener {
                 self.streams[side] = stream
                 try stream.hear(samples, at: seconds)
             } catch {
-                Log.write("speakers: \(error.localizedDescription)")
+                Log.error("speakers: \(error.localizedDescription)")
                 self.forget()
             }
             self.spent += Date().timeIntervalSince(started)
@@ -71,7 +71,7 @@ final class SpeakerListener {
         slot.async {
             var turns: Turns = [:]
             for (side, stream) in self.streams {
-                do { turns[side] = try stream.finish() } catch { Log.write("speakers: \(error.localizedDescription)") }
+                do { turns[side] = try stream.finish() } catch { Log.error("speakers: \(error.localizedDescription)") }
             }
             if self.engine != nil {
                 let people = turns.values.map { Set($0.map(\.speaker)).count }.map(String.init).joined(separator: " + ")

@@ -242,13 +242,20 @@ Any other client that starts local (stdio) servers works with that same path. Th
 | `read_transcript` | Reads a meeting or a transcribed file, in parts when it is long |
 | `list_audio_files` | Finds the recordings in a folder, `~/Downloads` by default |
 | `transcribe_audio` | Transcribes an audio or video file with the engine, language and dictionary set in the app |
+| `list_dictations` * | What you dictated, by words, app and days |
+| `read_vocabulary` * | The dictionary, the snippets and the words learned from your corrections |
+| `read_statistics` * | How much you dictate, into which apps, and how long you wait for the text |
+| `read_settings` * | What every setting is set to |
+| `read_log` * | What Musita noted as it worked, or only what went wrong |
+
+\* Only with **Settings → Privacy → Read my dictations too**, off until you turn it on. It is one switch for every assistant connected, and counts at once.
 
 - It works with the app closed. It loads its own copy of the model (about 2 GB) for the first file and lets go of it after two minutes unused. An hour of audio takes a minute or two with Cohere Transcribe on an M5.
 - M4A, MP3, WAV, AIFF, FLAC, OGG, Opus, MP4 and MOV work; WebM and MKV don't. Speakers aren't told apart in files, only in meetings recorded with Musita.
 - Meetings are there for as long as **Settings → Privacy → Keep history** says; with it off, they can't be read.
 - A file's transcript isn't saved: it lasts until the assistant closes the server.
 - The first time, macOS may ask whether the assistant's app can open Downloads.
-- **What leaves the Mac:** the audio doesn't. The text the assistant reads goes to whoever runs that assistant. It has no tool to read your dictations or the clipboard, and none that changes anything.
+- **What leaves the Mac:** the audio doesn't. The text the assistant reads goes to whoever runs that assistant. It has no tool to read the clipboard history or the recordings of your voice, and none that changes anything.
 
 ## Where the text goes
 
@@ -268,7 +275,7 @@ swift test
 
 ## Privacy
 
-Musita only touches the network to download: the models you choose, from Hugging Face; its own updates, which you can turn off in Settings → General; and, if you turn on *Learn my voice*, what training takes, from GitHub, the Python Package Index and Hugging Face. Nothing is ever sent: no audio, no text, no statistics. The exception is yours to make: an AI assistant you [connect](#use-it-from-an-ai-assistant) gets the transcripts it asks for. `scripts/download-model.sh` fetches the same files by hand.
+Musita only touches the network to download: the models you choose, from Hugging Face; its own updates, which you can turn off in Settings → General; and, if you turn on *Learn my voice*, what training takes, from GitHub, the Python Package Index and Hugging Face. Nothing is ever sent: no audio, no text, no statistics. The exception is yours to make: an AI assistant you [connect](#use-it-from-an-ai-assistant) gets the text it asks for. `scripts/download-model.sh` fetches the same files by hand.
 
 To take out repeated words, Musita uses the grammar data macOS has for each language. If yours is missing, it asks macOS for it, and macOS downloads it from Apple; all Musita gives it is the name of the language.
 

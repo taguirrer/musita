@@ -173,7 +173,7 @@ final class NightRun {
             if let epoch = line.epoch, let of = line.of {
                 Log.write(String(format: "training: round %.0f of %.0f, loss %.3f", epoch, of, line.loss ?? 0))
             }
-            if let error = line.error { Log.write("training: \(error) at \(line.at ?? "?")") }
+            if let error = line.error { Log.error("training: \(error) at \(line.at ?? "?")") }
             finished = finished || line.done == true
         })
         guard finished else { throw Helper.Failure(what: "the training ended early") }

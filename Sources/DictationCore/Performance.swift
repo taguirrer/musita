@@ -36,6 +36,13 @@ public final class PerformanceLog {
         }
     }
 
+    /// What is noted, for another program than the app that keeps it: the file isn't touched.
+    public static func peek(_ url: URL) -> [LatencySample] {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return (try? SavedList.peek(url, decoder)) ?? []
+    }
+
     public func add(_ sample: LatencySample) {
         samples.append(sample)
         if samples.count > Self.limit { samples.removeFirst(samples.count - Self.limit) }

@@ -50,7 +50,7 @@ final class NameListener {
                 self.engine = loaded
                 Log.write(String(format: "names: %@ loaded in %.1f s", loaded.name, seconds))
             case let .failure(error):
-                Log.write("names: \(error.localizedDescription)")
+                Log.error("names: \(error.localizedDescription)")
                 DispatchQueue.main.async { if self.model == wanted { self.model = nil } }  // try again next time
             }
         }

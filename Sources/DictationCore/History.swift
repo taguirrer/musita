@@ -57,6 +57,23 @@ public final class HistoryStore {
 
         public init() {}
 
+        public init(of items: [Dictation], now: Date = Date(), calendar: Calendar = .current) {
+            for item in items {
+                dictations += 1
+                words += item.words
+                audioSeconds += item.audioSeconds
+                if calendar.isDate(item.date, inSameDayAs: now) { wordsToday += item.words }
+            }
+            // Days in a row with a dictation, ending today, or yesterday if today has none yet.
+            let days = Set(items.map { calendar.startOfDay(for: $0.date) })
+            var day = calendar.startOfDay(for: now)
+            if !days.contains(day), let yesterday = calendar.date(byAdding: .day, value: -1, to: day) { day = yesterday }
+            while days.contains(day), let before = calendar.date(byAdding: .day, value: -1, to: day) {
+                streak += 1
+                day = before
+            }
+        }
+
         /// Speaking speed over everything dictated; 0 until there is something to measure.
         public var wordsPerMinute: Int {
             audioSeconds > 0 ? Int((Double(words) / (audioSeconds / 60)).rounded()) : 0
@@ -120,22 +137,7 @@ public final class HistoryStore {
     }
 
     public func stats(now: Date = Date(), calendar: Calendar = .current) -> Stats {
-        var stats = Stats()
-        for item in items {
-            stats.dictations += 1
-            stats.words += item.words
-            stats.audioSeconds += item.audioSeconds
-            if calendar.isDate(item.date, inSameDayAs: now) { stats.wordsToday += item.words }
-        }
-        // Days in a row with a dictation, ending today, or yesterday if today has none yet.
-        let days = Set(items.map { calendar.startOfDay(for: $0.date) })
-        var day = calendar.startOfDay(for: now)
-        if !days.contains(day), let yesterday = calendar.date(byAdding: .day, value: -1, to: day) { day = yesterday }
-        while days.contains(day), let before = calendar.date(byAdding: .day, value: -1, to: day) {
-            stats.streak += 1
-            day = before
-        }
-        return stats
+        Stats(of: items, now: now, calendar: calendar)
     }
 
     private func prune(now: Date = Date()) {

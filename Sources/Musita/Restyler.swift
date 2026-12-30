@@ -51,7 +51,7 @@ enum Restyler {
             } catch is CancellationError {
                 // Out of patience: the dictation goes out as spoken.
             } catch {
-                Log.write("style: \(error.localizedDescription)")
+                Log.error("style: \(error.localizedDescription)")
             }
         }
         #endif

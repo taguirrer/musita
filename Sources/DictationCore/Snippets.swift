@@ -19,6 +19,9 @@ public enum Snippets {
         SavedList.load(url, JSONDecoder())
     }
 
+    /// The same, for another program than the app that keeps them: the file isn't touched.
+    public static func peek(_ url: URL) -> [Snippet] { (try? SavedList.peek(url, JSONDecoder())) ?? [] }
+
     public static func save(_ snippets: [Snippet], to url: URL) throws {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]

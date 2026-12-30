@@ -53,6 +53,7 @@ struct SettingsView: View {
     @AppStorage(Settings.Key.tellSpeakers) private var tellSpeakers = false
     @AppStorage(Settings.Key.checkNames) private var checkNames = false
     @AppStorage(Settings.Key.clipboardHistory) private var clipboardHistory = true
+    @AppStorage(Settings.Key.assistantsReadMore) private var assistantsReadMore = false
     @AppStorage(Settings.Key.style) private var style = Style.asIs.rawValue
     @AppStorage(Settings.Key.drawnOut) private var drawnOut = false
     @AppStorage(Settings.Key.appRules) private var appRules = ""
@@ -669,7 +670,8 @@ struct SettingsView: View {
             .padding(.top, 2)
     }
 
-    /// Which AI assistants may read the meetings and have files transcribed.
+    /// Which AI assistants may read the meetings and have files transcribed, and whether they may
+    /// read the rest too.
     private var assistants: some View {
         Card {
             ForEach(Assistant.allCases.filter(\.isInstalled)) { assistant in
@@ -686,9 +688,13 @@ struct SettingsView: View {
                 }
                 .buttonStyle(.action)
             }
+            SettingRow("text.magnifyingglass", tr("Leer también mis dictados", "Read my dictations too"),
+                       tr("Con diccionario, ajustes y registro · llegan a tu IA", "With dictionary, settings and log · they reach your AI")) {
+                Toggle("", isOn: $assistantsReadMore)
+            }
         }
-        .help(tr("Tu IA podrá leer las transcripciones de tus reuniones y pedirle a Musita que transcriba un audio de este Mac. El audio no sale del Mac; el texto que lea sí llega a esa IA. Tus dictados y el portapapeles no los ve.",
-                 "Your AI will be able to read your meetings' transcripts and have Musita transcribe an audio file on this Mac. The audio doesn't leave the Mac; the text it reads does reach that AI. It can't see your dictations or the clipboard."))
+        .help(tr("Tu IA podrá leer las transcripciones de tus reuniones y pedirle a Musita que transcriba un audio de este Mac. El audio no sale del Mac; el texto que lea sí llega a esa IA. Con «Leer también mis dictados» lee además tus dictados, el diccionario, los fragmentos, los ajustes y el registro. No puede cambiar nada ni ver el portapapeles.",
+                 "Your AI will be able to read your meetings' transcripts and have Musita transcribe an audio file on this Mac. The audio doesn't leave the Mac; the text it reads does reach that AI. With “Read my dictations too” it also reads your dictations, the dictionary, the snippets, the settings and the log. It can't change anything or see the clipboard."))
         .alert(tr("No se ha podido cambiar", "It couldn't be changed"), isPresented: Binding(get: { assistantProblem != nil }, set: { if !$0 { assistantProblem = nil } })) {
         } message: {
             Text(assistantProblem ?? "")

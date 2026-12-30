@@ -3,44 +3,10 @@ import Engines
 import Foundation
 
 /// Preferences, kept in the app's defaults. The settings window writes the same keys through
-/// `@AppStorage`, so the names in `Key` are the single source for both.
+/// `@AppStorage`, so the names in `Key` are the single source for both. A new one the user can
+/// change goes in `AppSetting.all` too, for the assistants to read.
 enum Settings {
-    enum Key {
-        static let engine = "engine"
-        static let whisperModel = "whisperModel"
-        static let language = "language"
-        static let hotkey = "hotkey"
-        static let cleanUp = "cleanUp"
-        static let takeBack = "takeBackCorrections"
-        static let sounds = "sounds"
-        /// Named for what it did first, so whoever had it on keeps it.
-        static let lowerVolume = "pauseMusicWhileDictating"
-        static let history = "historyRetention"
-        static let inputDevice = "inputDeviceUID"
-        static let learn = "learnFromEdits"
-        static let matchNames = "matchNamesOnScreen"
-        static let checkNames = "checkNamesWithWhisper"
-        static let keepVoice = "keepVoiceForTraining"
-        static let trainAtNight = "trainAtNight"
-        static let autoUpdate = "autoUpdate"
-        static let updateBranch = "updateBranch"
-        /// Performance suggestions the user turned down or already took.
-        static let settledSuggestions = "settledPerformanceSuggestions"
-        static let livePreview = "livePreview"
-        static let tellSpeakers = "tellSpeakersApart"
-        static let clipboardHistory = "clipboardHistory"
-        static let enabled = "enabled"
-        static let scratch = "panelScratch"
-        static let style = "style"
-        static let drawnOut = "writeDrawnOutVowels"
-        static let appRules = "appRules"
-        static let callAudio = "meetingCallAudio"
-        static let offerCalls = "offerToRecordCalls"
-        static let chatReading = "chatReading"
-        static let chatWaits = "chatWaitsForWord"
-        static let chatSending = "chatSending"
-        static let ownVoice = "readWithOwnVoice"
-    }
+    typealias Key = SettingKey
 
     private static let defaults = UserDefaults.standard
 
@@ -282,7 +248,7 @@ enum Settings {
     /// The app's dictionary plus any other Markdown files in the same format:
     /// `defaults write io.github.taguirrer.musita extraDictionaries -array /path/one.md /path/two.md`
     static var dictionaryURLs: [URL] {
-        let extra = defaults.stringArray(forKey: "extraDictionaries") ?? []
+        let extra = defaults.stringArray(forKey: Key.extraDictionaries) ?? []
         return [dictionaryURL] + extra.map { URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath) }
     }
 }

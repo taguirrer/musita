@@ -159,6 +159,7 @@ enum EngineLog {
     static func write(_ message: String) {
         lock.lock()
         defer { lock.unlock() }
-        try? file?.write(contentsOf: Data(message.utf8))
+        // Its messages come without the end of the line.
+        try? file?.write(contentsOf: Data((message.hasSuffix("\n") ? message : message + "\n").utf8))
     }
 }

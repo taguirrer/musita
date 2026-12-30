@@ -147,7 +147,7 @@ final class KeyWatcher {
         let status = RegisterEventHotKey(UInt32(code), UInt32(modifiers), EventHotKeyID(signature: Self.signature, id: key.rawValue),
                                          GetApplicationEventTarget(), 0, &made)
         guard status == noErr, let made else {
-            Log.write("hotkey: can't register \(key) (\(status))")
+            Log.error("hotkey: can't register \(key) (\(status))")
             return false
         }
         registered.append(made)
