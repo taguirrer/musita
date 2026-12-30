@@ -173,7 +173,7 @@ final class AppModel: ObservableObject {
         refresh()
     }
 
-    func imageURL(_ clip: ClipItem) -> URL? { controller.clipboard.store.imageURL(clip) }
+    func image(_ clip: ClipItem) -> ClipPNG? { controller.clipboard.store.image(clip) }
 
     var needsSetup: Bool {
         if case .failed = status { return true }

@@ -99,13 +99,13 @@ enum Paster {
     /// Puts a dictation on the clipboard to stay.
     private static func leave(_ text: String) {
         let pasteboard = NSPasteboard.general
-        pasteboard.clearContents()
+        pasteboard.clearForThisMac()
         pasteboard.setString(text, forType: .string)
         pasteboard.setData(Data(), forType: ClipboardWatcher.ownType)
     }
 
     static func copy(_ text: String) {
-        NSPasteboard.general.clearContents()
+        NSPasteboard.general.clearForThisMac()
         NSPasteboard.general.setString(text, forType: .string)
     }
 

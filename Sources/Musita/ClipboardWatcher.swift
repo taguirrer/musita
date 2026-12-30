@@ -77,12 +77,12 @@ final class ClipboardWatcher {
     /// moves up the list.
     func restore(_ item: ClipItem) {
         let pasteboard = NSPasteboard.general
-        pasteboard.clearContents()
+        pasteboard.clearForThisMac()
         switch item.kind {
         case .text:
             pasteboard.setString(item.text, forType: .string)
         case .image:
-            if let url = store.imageURL(item), let image = NSImage(contentsOf: url) { pasteboard.writeObjects([image]) }
+            if let png = store.image(item)?.data, let image = NSImage(data: png) { pasteboard.writeObjects([image]) }
         case .files:
             pasteboard.writeObjects(item.paths.map { URL(fileURLWithPath: $0) as NSURL })
         }
