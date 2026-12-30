@@ -267,7 +267,7 @@ final class AppModel: ObservableObject {
             return SystemState(microphone: microphoneAccess(), control: ControlAccess.current,
                                whisperModels: EngineLocator.whisperModels().map(\.lastPathComponent), cohereProblem: problem,
                                modelAvailable: OnDeviceModel.isAvailable, canChat: ChatMode.isAvailable,
-                               loginItem: SMAppService.mainApp.status == .enabled)
+                               loginItem: AppModel.opensAtLogin)
         }
 
         static func microphoneAccess() -> MicrophoneAccess {
@@ -308,11 +308,86 @@ final class AppModel: ObservableObject {
 
     // MARK: First run
 
-    /// Shows the guide to someone new: nothing dictated yet, and something still missing.
+    /// Shows the guide to someone new: nothing dictated yet. Also if nothing is missing, as when
+    /// the app is installed again and macOS remembers its permissions: it is where the settings
+    /// for this Mac are chosen.
     func welcomeIfNew() {
         guard !isPreview, !Settings.welcomeDone else { return }
-        let ready = microphone == .granted && Settings.missingModels.isEmpty
-        if history.isEmpty, !ready { showsWelcome = true } else { Settings.welcomeDone = true }
+        if history.isEmpty {
+            Settings.startAsNew(on: machine)
+            showsWelcome = true
+        } else {
+            Settings.welcomeDone = true
+        }
+    }
+
+    /// What this Mac has room for, for the guide. Measured when first asked, before the guide's
+    /// own downloads and models take their share.
+    lazy var spare = isPreview ? SpareRoom(memoryGB: 7, diskBytes: 389_000_000_000) : SpareRoom.current(at: EngineLocator.supportFolder)
+
+    /// The extras worth offering with `choice` as the engine, for they do something with it and fit.
+    func extras(with choice: EngineChoice) -> [StartingExtra] {
+        StartingExtra.allCases.filter { extra in
+            switch extra {
+            case .checkNames: return choice != .whisper  // it has nobody else to ask
+            case .tellSpeakers: return true
+            case .learnVoice: return choice != .apple && (isPreview || NightTraining.isPossible) && extra.fits(machine, spare)
+            }
+        }
+    }
+
+    /// Whether the feature is on, or will be once its model arrives.
+    func isOnOrComing(_ extra: StartingExtra) -> Bool {
+        if Settings.comingExtras.contains(extra) { return true }
+        switch extra {
+        case .checkNames: return Settings.checkNames
+        case .tellSpeakers: return Settings.tellSpeakers
+        case .learnVoice: return Settings.trainAtNight
+        }
+    }
+
+    /// Leaves things as the guide's page of settings says.
+    /// - Parameter offered: the extras it showed; the others aren't touched.
+    func settle(opensAtLogin: Bool, extras chosen: Set<StartingExtra>, of offered: [StartingExtra]) {
+        guard !isPreview else { return }
+        settleLogin(opensAtLogin)
+        for extra in offered where chosen.contains(extra) != isOnOrComing(extra) { set(extra, chosen.contains(extra)) }
+    }
+
+    /// Asks for the extras that were on their way when the app closed.
+    func resumeExtras() {
+        guard !isPreview else { return }
+        let coming = Settings.comingExtras
+        Settings.comingExtras = []
+        // Without a part of the file there was no room for it, or it was cancelled.
+        for extra in coming where downloads.wasInterrupted(models(for: extra)) { set(extra, true) }
+    }
+
+    private func models(for extra: StartingExtra) -> [DownloadableModel] {
+        switch extra {
+        case .checkNames: return [ModelCatalog.turbo]
+        case .tellSpeakers: return [ModelCatalog.speakers]
+        case .learnVoice: return []  // `NightTraining` sees to its own
+        }
+    }
+
+    private func set(_ extra: StartingExtra, _ on: Bool) {
+        if !on { cancelDownload(models(for: extra)) }
+        switch extra {
+        case .checkNames: setCheckNames(on)
+        case .tellSpeakers: setTellSpeakers(on)
+        case .learnVoice: return setTraining(on)
+        }
+        if on, !isOnOrComing(extra) { Settings.comingExtras.insert(extra) }
+    }
+
+    /// As macOS has it now; `loginItem` is what was last read of it.
+    static var opensAtLogin: Bool { SMAppService.mainApp.status == .enabled }
+
+    private func settleLogin(_ on: Bool) {
+        Settings.loginSettled = true
+        guard on != Self.opensAtLogin else { return }
+        setLoginItem(on, saysWhy: false)
     }
 
     /// - Parameter sawPaste: the guide got as far as explaining the permission to paste, so the
@@ -321,6 +396,8 @@ final class AppModel: ObservableObject {
         guard !isPreview else { return }
         Settings.welcomeDone = true
         if sawPaste { declinePaste() }
+        // Left before the page that asks.
+        if !Settings.loginSettled { settleLogin(true) }
         // Everything was new to them: the next update's news are the first they should see.
         Settings.newsSeen.formUnion(NewsCatalog.all.map(\.id))
         showsWelcome = false
@@ -375,6 +452,7 @@ final class AppModel: ObservableObject {
         guard !isPreview else { return }
         controller.enable(tr("Distinguir a las personas", "Tell people apart"), needs: on ? [ModelCatalog.speakers] : []) {
             UserDefaults.standard.set(on, forKey: Settings.Key.tellSpeakers)
+            Settings.comingExtras.remove(.tellSpeakers)
             self.controller.settingsChanged()
         }
     }
@@ -384,13 +462,17 @@ final class AppModel: ObservableObject {
         guard !isPreview else { return }
         let turnOn = {
             UserDefaults.standard.set(on, forKey: Settings.Key.checkNames)
+            Settings.comingExtras.remove(.checkNames)
             self.controller.settingsChanged()
         }
         guard on, EngineLocator.namesModel() == nil else { return turnOn() }
         controller.enable(tr("Revisar nombres", "Check names"), needs: [ModelCatalog.turbo, ModelCatalog.vad], turnOn: turnOn)
     }
 
-    func cancelDownload(_ models: [DownloadableModel]) { downloads.cancel(models) }
+    func cancelDownload(_ models: [DownloadableModel]) {
+        for extra in Settings.comingExtras where !Set(self.models(for: extra)).isDisjoint(with: models) { Settings.comingExtras.remove(extra) }
+        downloads.cancel(models)
+    }
 
     // MARK: Performance
 
@@ -453,15 +535,18 @@ final class AppModel: ObservableObject {
         if let url = URL(string: url) { NSWorkspace.shared.open(url) }
     }
 
-    func setLoginItem(_ enabled: Bool) {
+    func setLoginItem(_ enabled: Bool) { setLoginItem(enabled, saysWhy: true) }
+
+    /// - Parameter saysWhy: tell the user if macOS refuses; not when it was the guide's idea.
+    private func setLoginItem(_ enabled: Bool, saysWhy: Bool) {
         do {
             if enabled { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
         } catch {
             Log.write("login item: \(error)")
-            NSAlert(error: error).runModal()
+            if saysWhy { NSAlert(error: error).runModal() }
         }
         // Now, or the switch would jump back until the system is read again.
-        loginItem = SMAppService.mainApp.status == .enabled
+        loginItem = AppModel.opensAtLogin
         refreshSystem()
     }
 

@@ -2,12 +2,12 @@ import DictationCore
 import Engines
 import SwiftUI
 
-/// The first time Musita opens: pick a model, dictate something, and decide whether Musita may
-/// paste by itself. That comes last because it is optional and macOS warns about it in red:
+/// The first time Musita opens: pick a model, dictate something, look over the settings suggested
+/// for this Mac, and decide whether Musita may paste by itself. That comes last because it is optional and macOS warns about it in red:
 /// by then Musita has shown that it works without.
 /// The model keeps downloading through the other steps, so nobody waits in front of a bar.
 struct WelcomeView: View {
-    enum Step: Int, CaseIterable { case model, tryIt, paste }
+    enum Step: Int, CaseIterable { case model, tryIt, setUp, paste }
 
     @ObservedObject var model: AppModel
     /// Only this step, opened from the window: nothing before or after it.
@@ -18,7 +18,13 @@ struct WelcomeView: View {
     @FocusState private var writing: Bool
     @AppStorage(Settings.Key.hotkey) private var hotkey = Hotkey.rightCommand.rawValue
 
-    private static let recommended = ModelCatalog.recommended()
+    /// The page of settings: what is on when it is left is what stays.
+    @State private var opensAtLogin: Bool
+    @State private var extras: Set<StartingExtra>
+    @AppStorage(Settings.Key.autoUpdate) private var autoUpdate = true
+
+    /// Worked out once, like what is picked from it.
+    @State private var recommended: EngineChoice
     private static let hasApple = AppleEngine.suits(language: nil)
 
     init(model: AppModel, step: Step = .model, alone: Bool = false) {
@@ -26,7 +32,15 @@ struct WelcomeView: View {
         self.alone = alone
         _step = State(initialValue: step)
         // Opened again half way: the engine picked then.
-        _choice = State(initialValue: Settings.engine == .automatic || model.isPreview ? Self.recommended : Settings.engine)
+        let recommended = ModelCatalog.recommended(machine: model.machine, spare: model.spare)
+        _recommended = State(initialValue: recommended)
+        _choice = State(initialValue: Settings.engine == .automatic || model.isPreview ? recommended : Settings.engine)
+        // The page was already left once: as it was left, not as suggested.
+        let settled = Settings.loginSettled && !model.isPreview
+        _opensAtLogin = State(initialValue: settled ? AppModel.opensAtLogin : true)
+        _extras = State(initialValue: Set(StartingExtra.allCases.filter {
+            settled ? model.isOnOrComing($0) : $0.startsOn(model.machine, model.spare)
+        }))
     }
 
     private var keyCap: String { (Hotkey(rawValue: hotkey) ?? .rightCommand).keyCap }
@@ -53,6 +67,7 @@ struct WelcomeView: View {
                     switch step {
                     case .model: models
                     case .tryIt: tryIt
+                    case .setUp: setUp
                     case .paste: paste
                     }
                 }
@@ -77,6 +92,7 @@ struct WelcomeView: View {
         switch step {
         case .model: return tr("Te damos la bienvenida a Musita", "Welcome to Musita")
         case .tryIt: return sample.isEmpty ? tr("Pruébalo", "Try it") : tr("Funciona", "It works")
+        case .setUp: return tr("A la medida de este Mac", "Set up for this Mac")
         case .paste: return model.control == .allApps ? tr("Musita pega por ti", "Musita pastes for you") : tr("¿Que Musita pegue por ti?", "Let Musita paste for you?")
         }
     }
@@ -90,6 +106,9 @@ struct WelcomeView: View {
                  "You speak and the text appears where the cursor is. This Mac does the transcribing: download a model now and it works offline from then on.")
         case .tryIt: return tr("Haz clic en el recuadro, mantén pulsada la tecla y di algo. Al soltarla, se escribe.",
                                "Click the box, hold the key and say something. Let go and it is written.")
+        case .setUp:
+            return tr("\(macLine). Lo que cabe bien ya está activado; cámbialo aquí o más tarde en Ajustes.",
+                      "\(macLine). What fits well is already on; change it here, or later in Settings.")
         case .paste:
             return model.control == .allApps
                 ? tr("Al soltar la tecla, el texto aparece donde está el cursor, en cualquier app.", "Let go of the key and the text appears where the cursor is, in any app.")
@@ -132,7 +151,7 @@ struct WelcomeView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 7) {
                         Text(name).font(.ui(.body, .semibold))
-                        if engine == Self.recommended {
+                        if engine == recommended {
                             Text(tr("Recomendado para este Mac", "Recommended for this Mac"))
                                 .font(.ui(.small, .medium))
                                 .foregroundStyle(Color.accentColor)
@@ -162,6 +181,80 @@ struct WelcomeView: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(chosen ? .isSelected : [])
+    }
+
+    // MARK: Settings
+
+    /// "Apple M5 · 16 GB de memoria · 389 GB libres en el disco".
+    private var macLine: String {
+        let memory = tr("\(model.machine.memoryGB) GB de memoria", "\(model.machine.memoryGB) GB of memory")
+        let disk = model.spare.diskBytes.map { "\($0 / 1_000_000_000) GB" }
+            .map { tr("\($0) libres en el disco", "\($0) free on the disk") }
+        return [model.machine.chip, memory, disk].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    private var setUp: some View {
+        VStack(spacing: 12) {
+            VStack(spacing: 0) {
+                row("power", tr("Abrir al iniciar sesión", "Open at login"), tr("La tecla de dictado, siempre a mano.", "The dictation key, always at hand."), $opensAtLogin)
+                if Updater.isAvailable || model.isPreview {
+                    Divider().opacity(0.5)
+                    row("arrow.triangle.2.circlepath", tr("Actualizar automáticamente", "Update automatically"),
+                        tr("Las versiones nuevas se instalan solas, sin interrumpir un dictado.", "New versions install by themselves, without interrupting a dictation."), $autoUpdate)
+                }
+            }
+            .card()
+            VStack(spacing: 0) {
+                ForEach(offered) { extra in
+                    if extra != offered.first { Divider().opacity(0.5) }
+                    self.extra(extra)
+                }
+            }
+            .card()
+        }
+        .onChange(of: autoUpdate) { model.updater.autoUpdateChanged() }
+    }
+
+    private var offered: [StartingExtra] { model.extras(with: choice) }
+
+    private func extra(_ extra: StartingExtra) -> some View {
+        let isOn = Binding(get: { extras.contains(extra) }, set: { on in
+            if on { extras.insert(extra) } else { extras.remove(extra) }
+        })
+        // Off because of the Mac, and not because it is the user's to decide.
+        let tight = !extra.fits(model.machine, model.spare)
+        switch extra {
+        case .checkNames:
+            return row("person.wave.2", tr("Revisar nombres", "Check names"),
+                       tr("Whisper vuelve a oír los nombres dudosos. Descarga \(Self.size(ModelCatalog.turbo)) y usa 2 GB de memoria a ratos.",
+                          "Whisper hears doubtful names again. Downloads \(Self.size(ModelCatalog.turbo)) and takes 2 GB of memory at times."), isOn, tight: tight)
+        case .tellSpeakers:
+            return row("person.line.dotted.person", tr("Distinguir a las personas en las reuniones", "Tell people apart in meetings"),
+                       tr("«Persona 1», «Persona 2»… Descarga \(Self.size(ModelCatalog.speakers)).", "“Person 1”, “Person 2”… Downloads \(Self.size(ModelCatalog.speakers))."), isOn, tight: tight)
+        case .learnVoice:
+            return row("moon.zzz", tr("Aprender mi voz", "Learn my voice"),
+                       tr("Experimental. Guarda tus dictados, cifrados y solo en este Mac, y entrena con ellos cuando no lo usas. Hasta 5,5 GB.",
+                          "Experimental. Keeps your dictations, encrypted and only on this Mac, and trains on them while you're away. Up to 5.5 GB."), isOn, tight: tight)
+        }
+    }
+
+    private static func size(_ model: DownloadableModel) -> String {
+        ByteCountFormatter.string(fromByteCount: model.bytes, countStyle: .file)
+    }
+
+    private func row(_ symbol: String, _ title: String, _ about: String, _ isOn: Binding<Bool>, tight: Bool = false) -> some View {
+        HStack(spacing: 14) {
+            Image(systemName: symbol).font(.ui(.title)).foregroundStyle(Color.accentColor).frame(width: 28)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.ui(.body, .semibold))
+                Text(tight ? about + " " + tr("A este Mac le viene justo.", "It is a tight fit for this Mac.") : about)
+                    .font(.ui(.control)).foregroundStyle(Color.quiet).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 8)
+            Toggle(title, isOn: isOn).toggleStyle(.switch).controlSize(.small).labelsHidden()
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
     }
 
     // MARK: Paste
@@ -369,7 +462,7 @@ struct WelcomeView: View {
     private var next: String {
         switch step {
         case .model: return model.isPreview && choice != .apple || !ModelCatalog.missing(for: choice, language: Settings.language).isEmpty && !isComing ? tr("Descargar", "Download") : tr("Continuar", "Continue")
-        case .tryIt: return tr("Continuar", "Continue")
+        case .tryIt, .setUp: return tr("Continuar", "Continue")
         case .paste: return tr("Empezar", "Start")
         }
     }
@@ -382,7 +475,10 @@ struct WelcomeView: View {
         case .model:
             if !isComing { model.start(with: choice) }
             step = .tryIt
-        case .tryIt: step = .paste
+        case .tryIt: step = .setUp
+        case .setUp:
+            model.settle(opensAtLogin: opensAtLogin, extras: extras, of: offered)
+            step = .paste
         case .paste: model.finishWelcome(sawPaste: true)
         }
     }

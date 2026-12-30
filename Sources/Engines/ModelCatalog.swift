@@ -76,10 +76,12 @@ public enum ModelCatalog {
         }
     }
 
-    /// The engine to start with on this Mac: Apple's where there is one, as it is already here.
-    public static func recommended(machine: MachineProfile = .current,
+    /// The engine to start with on this Mac: Apple's where there is one, as it is already here;
+    /// Whisper, the smaller download, where Cohere Transcribe would fill the disk.
+    public static func recommended(machine: MachineProfile = .current, spare: SpareRoom? = nil,
                                    language: String? = Locale.preferredLanguages.first) -> EngineChoice {
         if AppleEngine.suits(language: nil, preferred: language.map { [$0] } ?? []) { return .apple }
+        if let disk = spare?.diskBytes, disk < cohere.bytes + 10_000_000_000 { return .whisper }
         return toDownload(machine: machine, language: language)
     }
 

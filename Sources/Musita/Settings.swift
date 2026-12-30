@@ -44,6 +44,28 @@ enum Settings {
 
     private static let defaults = UserDefaults.standard
 
+    /// How the app starts on a Mac where it is new: more than what a missing setting means, which
+    /// stays as it was so that nothing changes for whoever has the app already. What takes a
+    /// download or memory isn't here: the guide offers it (`StartingExtra`).
+    static func startAsNew(on machine: MachineProfile) {
+        var start = [Key.lowerVolume, Key.drawnOut, Key.chatWaits]
+        // It reads the window on every dictation: not where that would be felt.
+        if machine.tier > .light { start.append(Key.matchNames) }
+        for key in start where defaults.object(forKey: key) == nil { defaults.set(true, forKey: key) }
+    }
+
+    /// Extras chosen in the guide whose model hasn't arrived yet, to go on if the app closes.
+    static var comingExtras: Set<StartingExtra> {
+        get { Set((defaults.stringArray(forKey: "comingExtras") ?? []).compactMap(StartingExtra.init)) }
+        set { defaults.set(newValue.isEmpty ? nil : newValue.map(\.rawValue).sorted(), forKey: "comingExtras") }
+    }
+
+    /// Whether the guide has settled if the app opens at login: on, unless the user said no.
+    static var loginSettled: Bool {
+        get { defaults.bool(forKey: "loginSettled") }
+        set { defaults.set(newValue, forKey: "loginSettled") }
+    }
+
     /// Shown in the Language picker; "" detects the language. Cohere Transcribe has no Catalan.
     static var languages: [(code: String, title: String)] { [
         ("", tr("Automático", "Detect automatically")), ("es", tr("Español", "Spanish")), ("en", tr("Inglés", "English")), ("ca", tr("Catalán (solo Whisper)", "Catalan (Whisper only)")),
