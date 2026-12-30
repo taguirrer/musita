@@ -164,7 +164,7 @@ final class OwnVoiceReader {
 
     private func fail(_ why: String, rest: String) {
         guard !isOver else { return }
-        Log.write("voice: own voice failed after \(sound.complete) of \(pieces.count) pieces: \(why)")
+        Log.error("voice: own voice failed after \(sound.complete) of \(pieces.count) pieces: \(why)")
         stop()
         onFailure(rest)
     }

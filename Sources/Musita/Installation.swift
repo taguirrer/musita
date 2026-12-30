@@ -19,7 +19,7 @@ enum Installation {
             if try FormerName.moveFolder(from: old, to: new) { Log.write("former name: the folder is now \(new.path)") }
         } catch {
             // Tried again the next time it opens, before there is a new folder in the way.
-            Log.write("former name: can't move \(old.path): \(error.localizedDescription)")
+            Log.error("former name: can't move \(old.path): \(error.localizedDescription)")
             return
         }
         if let settings = defaults.persistentDomain(forName: FormerName.bundleID) {

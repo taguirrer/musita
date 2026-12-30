@@ -114,7 +114,7 @@ enum ReplySummary {
             } catch is CancellationError {
                 // Out of patience.
             } catch {
-                Log.write("chat: \(error.localizedDescription)")
+                Log.error("chat: \(error.localizedDescription)")
             }
         }
         #endif

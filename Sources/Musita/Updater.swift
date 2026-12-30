@@ -52,8 +52,7 @@ final class Updater: ObservableObject {
     /// Whether this app can be updated at all.
     static let isAvailable = checkout != nil || ReleaseUpdater.isAvailable
     /// What git and the build script print, rewritten on each update.
-    static let logURL = FileManager.default.homeDirectoryForCurrentUser
-        .appendingPathComponent("Library/Logs/Musita-update.log")
+    static let logURL = AppLog.update.url
 
     private let controller: DictationController
     private let queue = DispatchQueue(label: "musita.update", qos: .utility)
@@ -163,10 +162,10 @@ final class Updater: ObservableObject {
             Log.write("update: up to date at \(Self.version)")
             outcome = .upToDate
         case let .checkFailed(error):
-            Log.write("update: couldn't look for a new version: \(error.localizedDescription)")
+            Log.error("update: couldn't look for a new version: \(error.localizedDescription)")
             outcome = .checkFailed
         case let .installFailed(error):
-            Log.write("update: couldn't install the new version: \(error.localizedDescription)")
+            Log.error("update: couldn't install the new version: \(error.localizedDescription)")
             Settings.installingUpdate = nil
             Settings.reopenAfterUpdate = nil
             phase = .idle
@@ -204,7 +203,7 @@ final class Updater: ObservableObject {
         case let .success(found):
             state = found
         case let .failure(error):
-            Log.write("update: couldn't check \(checkout.path): \(error.localizedDescription)")
+            Log.error("update: couldn't check \(checkout.path): \(error.localizedDescription)")
             phase = .idle
             outcome = .checkFailed
             return
@@ -288,7 +287,7 @@ final class Updater: ObservableObject {
     }
 
     private func failed(_ commit: String, _ error: Error) {
-        Log.write("update: \(commit.prefix(7)) failed: \(error.localizedDescription) (see \(Self.logURL.path))")
+        Log.error("update: \(commit.prefix(7)) failed: \(error.localizedDescription) (see \(Self.logURL.path))")
         Settings.failedUpdate = commit
         phase = .idle
         outcome = .buildFailed

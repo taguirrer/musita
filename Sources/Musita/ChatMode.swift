@@ -307,7 +307,7 @@ final class ChatMode {
             guard let self, self.isOn, self.micIsOpen, self.micID == id else { return }
             self.openedAt = Date()
             guard let failure else { return }
-            Log.write("chat: \(failure.localizedDescription)")
+            Log.error("chat: \(failure.localizedDescription)")
             self.end(failure.localizedDescription)
         }, onFirstAudio: { [weak self] in
             guard let self, self.isOn, self.micIsOpen, self.micID == id else { return }
@@ -462,7 +462,7 @@ final class ChatMode {
             let cleaned = dictionary.apply(to: TextCleaner(removeFillers: Settings.cleanUp, spokenCommands: Settings.cleanUp, takesBack: Settings.takeBack).clean(text))
             return Snippets.apply(Snippets.load(Settings.snippetsURL), to: cleaned)
         } catch {
-            Log.write("chat: \(error.localizedDescription)")
+            Log.error("chat: \(error.localizedDescription)")
             return ""
         }
     }
@@ -617,7 +617,7 @@ final class ChatMode {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
             guard let self, self.chatID == id, self.flow.state == .waiting, message.file == nil,
                   let now = box.flatMap(MessageBox.text(now:)), MessageBox.holds(text, in: now) else { return }
-            Log.write("chat: Return didn't send the message")
+            Log.error("chat: Return didn't send the message")
             self.lastSent = nil
             self.stopFollowing(message)
             self.flow.notSent(stillWaiting: self.isWaiting)

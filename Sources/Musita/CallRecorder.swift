@@ -139,7 +139,7 @@ final class CallRecorder {
         let hasSound = lock.withLock { session.hasSound }
         if session.tap != nil, !hasSound, isPlaying, !session.saidSilence, session.seconds() - session.tappedAt >= Self.silencePatience {
             session.saidSilence = true
-            Log.write("call: something is playing and no audio comes")
+            Log.error("call: something is playing and no audio comes")
             DispatchQueue.main.async(execute: onSilence)
         }
     }
@@ -159,7 +159,7 @@ final class CallRecorder {
             lock.withLock { session.hasTap = true }
             Log.write("call: recording " + what.line)
         } catch {
-            Log.write("call: \(error.localizedDescription)")
+            Log.error("call: \(error.localizedDescription)")
             guard !session.saidFailure else { return }
             session.saidFailure = true
             DispatchQueue.main.async(execute: onFailure)

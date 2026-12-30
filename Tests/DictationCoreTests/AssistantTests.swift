@@ -70,13 +70,79 @@ import Testing
         add("El presupuesto de Ana sube", daysAgo: 5)
         add("Hablamos de la reunión con Luis", daysAgo: 1)
         add("presupuesto dictado", daysAgo: 0, meeting: false)
-        let library = MeetingLibrary(history: folder.appendingPathComponent("History.json"))
+        let library = HistoryLibrary(history: folder.appendingPathComponent("History.json"), of: .meetings)
         try #expect(library.all().count == 2)
         try #expect(library.find("reunion LUIS").map(\.text) == ["Hablamos de la reunión con Luis"])
         try #expect(library.find("ana presupuesto").count == 1)
         try #expect(library.find(since: Date(timeIntervalSinceNow: -2 * 86_400)).count == 1)
         try #expect(library.find(until: Date(timeIntervalSinceNow: -2 * 86_400)).count == 1)
-        try #expect(MeetingLibrary(history: folder.appendingPathComponent("none.json")).all() == [])
+        try #expect(HistoryLibrary(history: folder.appendingPathComponent("none.json"), of: .meetings).all() == [])
+    }
+
+    @Test func findsDictationsByAppAndLeavesMeetingsOut() throws {
+        let url = folder.appendingPathComponent("History.json")
+        let history = HistoryStore(url: url)
+        history.add(Dictation(text: "hola", audioSeconds: 1, engine: "test", app: "WhatsApp"))
+        history.add(Dictation(text: "hola a todos", audioSeconds: 1, engine: "test", app: "Mail"))
+        history.add(Dictation(text: "hola sin aplicación", audioSeconds: 1, engine: "test"))
+        var meeting = Dictation(text: "hola, empezamos", audioSeconds: 60, engine: "test")
+        meeting.isMeeting = true
+        history.add(meeting)
+        let library = HistoryLibrary(history: url, of: .dictations)
+        try #expect(library.all().count == 3)
+        try #expect(library.find("hola", app: "whats").map(\.text) == ["hola"])
+        try #expect(library.find(app: "Notes").isEmpty)
+    }
+
+    // MARK: Log
+
+    @Test func readsBackTheLogWithItsErrors() throws {
+        let url = folder.appendingPathComponent("Musita.log")
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        try AppLog.line("launched", date: start).write(to: AppLog.previous(of: url), atomically: true, encoding: .utf8)
+        try (AppLog.line("engine: it broke\nin two lines", isError: true, date: start.addingTimeInterval(1))
+            + AppLog.line("paste: pasted", date: start.addingTimeInterval(2))).write(to: url, atomically: true, encoding: .utf8)
+        try #expect(AppLog.entries(at: url) == [
+            AppLog.Entry(date: start, text: "launched", isError: false),
+            AppLog.Entry(date: start.addingTimeInterval(1), text: "engine: it broke\nin two lines", isError: true),
+            AppLog.Entry(date: start.addingTimeInterval(2), text: "paste: pasted", isError: false),
+        ])
+        // What git and the engine print has no times.
+        #expect(AppLog.entries(in: "one line\nanother\n").map(\.text) == ["one line", "another"])
+        try #expect(AppLog.entries(at: folder.appendingPathComponent("none.log")).isEmpty)
+    }
+
+    // MARK: Settings
+
+    @Test func saysWhatEachSettingIsSetTo() throws {
+        let name = "musita-tests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        func value(_ key: String) throws -> (text: String, isStandard: Bool) {
+            try #require(AppSetting.all.first { $0.key == key }).value(in: defaults)
+        }
+        try #expect(value(SettingKey.cleanUp) == ("on", true))
+        try #expect(value(SettingKey.assistantsReadMore) == ("off", true))
+        try #expect(value(SettingKey.language) == ("detected", true))
+        defaults.set(false, forKey: SettingKey.cleanUp)
+        defaults.set("es", forKey: SettingKey.language)
+        defaults.set(AppRules([AppRule(id: "net.whatsapp.WhatsApp", name: "WhatsApp", writing: Writing(style: .casual, drawnOut: true))]).json,
+                     forKey: SettingKey.appRules)
+        try #expect(value(SettingKey.cleanUp) == ("off", false))
+        try #expect(value(SettingKey.language) == ("es", false))
+        try #expect(value(SettingKey.appRules) == ("WhatsApp: casual with drawn-out vowels", false))
+    }
+
+    /// A setting added to the app and forgotten in the list would be one an assistant never hears of.
+    @Test func everySettingIsDescribedOnce() throws {
+        let source = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .appendingPathComponent("../../Sources/DictationCore/AppSettings.swift").standardizedFileURL
+        let keys = try String(contentsOf: source, encoding: .utf8).matches(of: #/static let \w+ = "(\w+)"/#).map { String($0.1) }
+        #expect(keys.count > 30)
+        let described = AppSetting.all.map(\.key)
+        #expect(Set(described).count == described.count)
+        // Not settings: what the performance advice remembers, and the user's own text.
+        #expect(Set(keys).subtracting(described) == [SettingKey.settledSuggestions, SettingKey.scratch])
     }
 
     @Test func dictationsDontPushMeetingsOut() {
@@ -118,9 +184,9 @@ import Testing
 
     @Test func excerptIsAroundTheWord() {
         let text = String(repeating: "relleno ", count: 100) + "presupuesto " + String(repeating: "más ", count: 100)
-        let excerpt = MeetingLibrary.excerpt(of: text, around: "Presupuesto", length: 60)
+        let excerpt = HistoryLibrary.excerpt(of: text, around: "Presupuesto", length: 60)
         #expect(excerpt.contains("presupuesto") && excerpt.hasPrefix("…") && excerpt.hasSuffix("…"))
-        #expect(MeetingLibrary.excerpt(of: "corto") == "corto")
+        #expect(HistoryLibrary.excerpt(of: "corto") == "corto")
     }
 
     // MARK: Files

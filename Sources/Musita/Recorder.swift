@@ -97,7 +97,7 @@ final class Recorder {
             DispatchQueue.main.async { self.onLevel(level) }
         }
         if let reason = capture.start() {
-            Log.write("recording: can't open the microphone: \(reason)")
+            Log.error("recording: can't open the microphone: \(reason)")
             throw EngineError(tr("No se pudo abrir el micrófono", "Couldn't open the microphone"))
         }
         return capture

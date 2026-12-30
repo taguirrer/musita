@@ -542,7 +542,7 @@ final class AppModel: ObservableObject {
         do {
             if enabled { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
         } catch {
-            Log.write("login item: \(error)")
+            Log.error("login item: \(error)")
             if saysWhy { NSAlert(error: error).runModal() }
         }
         // Now, or the switch would jump back until the system is read again.
@@ -616,7 +616,7 @@ final class AppModel: ObservableObject {
         do {
             try PersonalDictionary(entries: entries).save(to: Settings.dictionaryURL)
         } catch {
-            Log.write("dictionary: \(error.localizedDescription)")
+            Log.error("dictionary: \(error.localizedDescription)")
         }
     }
 
@@ -677,7 +677,7 @@ final class AppModel: ObservableObject {
         do {
             try Snippets.save(snippets.filter { !$0.trigger.isEmpty || !$0.expansion.isEmpty }, to: Settings.snippetsURL)
         } catch {
-            Log.write("snippets: \(error.localizedDescription)")
+            Log.error("snippets: \(error.localizedDescription)")
         }
     }
 

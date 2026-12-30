@@ -91,7 +91,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // The guide says what each permission is for before macOS asks.
         if !model.showsWelcome {
             AVCaptureDevice.requestAccess(for: .audio) { granted in
-                if !granted { Log.write("microphone: access denied") }
+                if !granted { Log.error("microphone: access denied") }
             }
         }
         controller.start()
@@ -117,7 +117,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             Settings.lastRunCommit = commit
             Log.write("backup: copied the history, the dictionary and the learned words")
         } catch {
-            Log.write("backup: \(error.localizedDescription)")
+            Log.error("backup: \(error.localizedDescription)")
         }
     }
 

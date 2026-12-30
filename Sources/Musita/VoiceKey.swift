@@ -29,7 +29,7 @@ enum VoiceKey {
             if status == 0 {
                 let text = output.trimmingCharacters(in: .whitespacesAndNewlines)
                 guard let raw = Data(base64Encoded: text), raw.count == 32 else {
-                    Log.write("voice: what the Keychain holds isn't a key")
+                    Log.error("voice: what the Keychain holds isn't a key")
                     return nil
                 }
                 let key = SymmetricKey(data: raw)
@@ -39,7 +39,7 @@ enum VoiceKey {
             }
             // Only when it isn't there: a new key would leave the recordings made with it unreadable.
             guard status == notFound else {
-                Log.write("voice: can't read the key from the Keychain (\(status))")
+                Log.error("voice: can't read the key from the Keychain (\(status))")
                 return nil
             }
         }
@@ -52,7 +52,7 @@ enum VoiceKey {
     static func readingVoice() -> SymmetricKey? {
         let (status, output) = security(["find-generic-password", "-s", "io.github.taguirrer.musita.reading-voice", "-a", "voice", "-w"])
         guard status == 0, let raw = Data(base64Encoded: output.trimmingCharacters(in: .whitespacesAndNewlines)), raw.count == 32 else {
-            Log.write("voice: no key for the reading voice (\(status))")
+            Log.error("voice: no key for the reading voice (\(status))")
             return nil
         }
         return SymmetricKey(data: raw)
@@ -68,7 +68,7 @@ enum VoiceKey {
         // It doesn't say whether a command on its input failed: read it back.
         let stored = security(["find-generic-password", "-s", service, "-a", account, "-w"])
         guard stored.output.trimmingCharacters(in: .whitespacesAndNewlines) == text else {
-            Log.write("voice: can't store a key in the Keychain (\(stored.status))")
+            Log.error("voice: can't store a key in the Keychain (\(stored.status))")
             return false
         }
         return true

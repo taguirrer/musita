@@ -95,7 +95,7 @@ final class LouderVoice {
             if !engine.isRunning { try engine.start() }
             player.play()
         } catch {
-            Log.write("voice: can't play it louder: \(error.localizedDescription)")
+            Log.error("voice: can't play it louder: \(error.localizedDescription)")
             fail()
         }
     }

@@ -133,7 +133,7 @@ final class NightTraining: ObservableObject {
                     Log.write("training: the pieces are here")
                     self.start()
                 case let .failure(error):
-                    Log.write("training: the pieces didn't come: \(error.localizedDescription)")
+                    Log.error("training: the pieces didn't come: \(error.localizedDescription)")
                     self.phase = .failed(error is Helper.Failure || error is FileDownload.Failure
                         ? tr("No se pudo descargar lo necesario", "Couldn't download what it needs") : error.localizedDescription)
                 }
@@ -279,7 +279,7 @@ final class NightTraining: ObservableObject {
         case .failure(is CancellationError): break
         case let .failure(error):
             // Not over and over the same night.
-            Log.write("training: \(error is Helper.Failure || error is NightRun.Failure ? error.localizedDescription : String(describing: type(of: error)))")
+            Log.error("training: \(error is Helper.Failure || error is NightRun.Failure ? error.localizedDescription : String(describing: type(of: error)))")
             dropNew()
             log.notBefore = Date().addingTimeInterval(20 * 3600)
             save()
@@ -298,7 +298,7 @@ final class NightTraining: ObservableObject {
         Self.write(outcome)
         if accepted {
             do { try adopt(original) } catch {
-                Log.write("training: couldn't put the new model in place: \(error.localizedDescription)")
+                Log.error("training: couldn't put the new model in place: \(error.localizedDescription)")
                 accepted = false
             }
         }
@@ -372,7 +372,7 @@ final class NightTraining: ObservableObject {
 
     private func save(_ engine: TeachableEngine) {
         makeFolder()
-        do { try logs[engine]?.save(to: Self.state(engine)) } catch { Log.write("training: couldn't save its state: \(error.localizedDescription)") }
+        do { try logs[engine]?.save(to: Self.state(engine)) } catch { Log.error("training: couldn't save its state: \(error.localizedDescription)") }
     }
 
     /// Shows it as it would be, for `Snapshot`.
