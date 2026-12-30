@@ -50,6 +50,31 @@ import Testing
 @Suite struct ChatFlowTests {
     private func reply(_ text: String) -> ClaudeReplies.Event { .reply(text) }
 
+    @Test func theMusicIsLowWhileSomeoneTalks() {
+        var flow = ChatFlow()
+        #expect(flow.wantsLowVolume(quietFor: 0))
+        // A pause between two phrases doesn't bring it back, a long one does.
+        #expect(flow.wantsLowVolume(quietFor: 5))
+        #expect(!flow.wantsLowVolume(quietFor: 60))
+        _ = flow.heard("Arregla el test. Enviar.")
+        #expect(flow.wantsLowVolume(quietFor: 60))
+        _ = flow.confirmed()
+        flow.sent()
+        #expect(!flow.wantsLowVolume(quietFor: 0))
+        _ = flow.arrived(reply("Hecho."))
+        #expect(flow.state == .reading)
+        #expect(flow.wantsLowVolume(quietFor: 60))
+        flow.readingEnded()
+        _ = flow.heard("Pausa.")
+        #expect(flow.state == .paused)
+        #expect(!flow.wantsLowVolume(quietFor: 0))
+    }
+
+    @Test func theMusicStaysLowUntilBeingQuietSendsTheMessage() {
+        // The longest there is to choose, after a phrase left hanging.
+        #expect(ChatSilence.seconds(after: "Y luego,", usual: 4) < ChatFlow.longestPause)
+    }
+
     @Test func aWholeExchange() {
         var flow = ChatFlow()
         #expect(flow.heard("Arregla el test.") == [.write("Arregla el test.")])

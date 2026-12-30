@@ -88,6 +88,20 @@ public struct ChatFlow: Equatable {
         return [.confirm]
     }
 
+    /// How long the user can be quiet in their turn before what plays gets its volume back: more
+    /// than any pause while talking, and than being quiet takes to send the message.
+    static let longestPause: TimeInterval = 8
+
+    /// Whether what plays has to be turned down: while the user talks, and while the answer is read.
+    /// - Parameter quiet: how long the user has been quiet, in their turn.
+    public func wantsLowVolume(quietFor quiet: TimeInterval) -> Bool {
+        switch state {
+        case .reading, .confirming: return true
+        case .listening: return quiet < Self.longestPause
+        case .waiting, .paused: return false
+        }
+    }
+
     /// Something else is going on than talking: being quiet sends nothing until the next phrase.
     public mutating func holdBack() { isTalkedOut = false }
 

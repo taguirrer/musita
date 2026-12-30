@@ -121,9 +121,11 @@ The dictation key is any single key, picked in Settings by pressing it. A modifi
 - **The user wins.** If the volume isn't where the fade left it, someone moved it, and it stays. The fades look at every step too, and stop as soon as the volume isn't theirs.
 - **Only if something plays**, asked before opening the microphone: a USB headset is a single device, in use as soon as either half of it is.
 - **Bluetooth headsets** change mode when their microphone opens or closes, and the volume may change with it. So the fade down waits for the first audio, and with the headset's own microphone the volume is put back in one step before closing it.
+- **In a chat, in the user's turn and while the answer is read**, and up again while Claude works. The microphone is open for the whole turn, so 8 s without a word also bring it up (`ChatFlow.wantsLowVolume`): longer than a pause while thinking, so that it doesn't pump. What counts as something playing is another program's sound, not the output being in use, which it also is by the voice that reads.
+- **The voice makes up for it.** The output's volume takes Musita's own voice down with the music, and `AVSpeechSynthesizer` has no volume above its usual one. So while it is down the voice is written to memory and played 6.5 dB louder through Apple's peak limiter (`LouderVoice`). macOS voices peak at 1 to 5 dB below the top, so the limiter only touches their loudest moments. With nothing turned down macOS plays the voice itself, as anywhere else.
 - **Not in meetings**, where it would turn down the people in the call.
 
-An output with no volume to set isn't touched. Lowering the sound there would take a process tap that mutes the apps and plays them again quieter, with the system audio recording permission.
+An output with no volume to set isn't touched. Settings says so under the switch while such an output is in use. Lowering the sound there would take a process tap that mutes the apps and plays them again quieter, with the system audio recording permission.
 
 ### A call is recorded as two tracks
 

@@ -28,7 +28,9 @@ final class Speaker: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
 
     /// One for each text, so that what an old one still has to say about itself is ignored.
     private var synthesizer: AVSpeechSynthesizer?
-    /// The same, when it is the user's own voice that reads.
+    /// What plays the voice when it has to be louder; nil when macOS does.
+    private var louder: LouderVoice?
+    /// Instead of both, when it is the user's own voice that reads.
     private var ownVoice: OwnVoiceReader?
 
     /// A speaker frozen in one state, for screenshots.
@@ -41,11 +43,12 @@ final class Speaker: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
 
     /// The speaker button: reads `text`, or stops what is being read. Pressed while another
     /// text is being read, it reads this one instead.
-    func toggle(_ text: String) {
+    /// - Parameter decibels: how much louder than usual, for an output that has been turned down.
+    func toggle(_ text: String, louderBy decibels: Float = 0) {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let same = isBusy && text == reading
         stop()
-        if !same, !text.isEmpty { speak(text) }
+        if !same, !text.isEmpty { speak(text, louderBy: decibels) }
     }
 
     /// After a failure, the last text again.
@@ -61,15 +64,15 @@ final class Speaker: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
     /// Holds the reading where it is.
     func pause() {
         guard state == .speaking, !isPaused else { return }
-        if let ownVoice { ownVoice.pause() } else if synthesizer?.pauseSpeaking(at: .immediate) != true { return }
+        if let ownVoice { ownVoice.pause() } else if let louder { louder.pause() }
+        else if synthesizer?.pauseSpeaking(at: .immediate) != true { return }
         isPaused = true
     }
 
     func resume() {
         guard isPaused else { return }
         isPaused = false
-        ownVoice?.resume()
-        synthesizer?.continueSpeaking()
+        if let ownVoice { ownVoice.resume() } else if let louder { louder.resume() } else { synthesizer?.continueSpeaking() }
     }
 
     func togglePause() { isPaused ? resume() : pause() }
@@ -78,7 +81,6 @@ final class Speaker: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
     func stop() {
         guard isBusy else { return }
         let old = synthesizer
-        ownVoice?.stop()
         finish(.idle)
         old?.stopSpeaking(at: .immediate)
     }
@@ -88,37 +90,34 @@ final class Speaker: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
         if case .failed = state { state = .idle }
     }
 
-    private func speak(_ text: String) {
+    private func speak(_ text: String, louderBy decibels: Float) {
         lastText = text
         let language = SpeechVoice.language(of: text)
         if Settings.ownVoice, OwnVoiceReader.isInstalled, (language ?? UILanguage.current.rawValue) == "es" {
-            speakInOwnVoice(text)
+            speakInOwnVoice(text, louderBy: decibels)
         } else {
-            speak(text, of: text, language: language)
+            speak(text, of: text, language: language, louderBy: decibels)
         }
     }
 
-    private func speakInOwnVoice(_ text: String) {
+    private func speakInOwnVoice(_ text: String, louderBy decibels: Float) {
         Log.write("voice: reading \(text.count) characters with the user's own")
         reading = text
         state = .preparing
-        var reader: OwnVoiceReader?
-        reader = OwnVoiceReader(text) { [weak self] event in
-            guard let self, let current = self.ownVoice, current === reader else { return }
-            switch event {
-            case .speaking: self.state = .speaking
-            case .finished: self.finish(.idle)
-            case let .failed(rest):
-                self.ownVoice = nil
-                self.isPaused = false
-                self.speak(rest, of: text, language: "es")
-            }
-        }
+        let reader = OwnVoiceReader(text, louderBy: decibels)
         ownVoice = reader
+        reader.onStart = { [weak self] in self?.state = .speaking }
+        reader.onEnd = { [weak self] in self?.finish(.idle) }
+        reader.onFailure = { [weak self] rest in
+            self?.ownVoice = nil
+            self?.isPaused = false
+            self?.speak(rest, of: text, language: "es", louderBy: decibels)
+        }
+        reader.start()
     }
 
     /// With a voice of macOS's. `text` is what is left to read of `whole`.
-    private func speak(_ text: String, of whole: String, language: String?) {
+    private func speak(_ text: String, of whole: String, language: String?, louderBy decibels: Float) {
         guard let voice = Self.voice(for: language) else {
             return finish(.failed(tr("macOS no tiene ninguna voz instalada. Añade una en Ajustes del Sistema › Accesibilidad › Lectura y voz.",
                                      "macOS has no voice installed. Add one in System Settings › Accessibility › Read & Speak.")))
@@ -131,7 +130,23 @@ final class Speaker: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
         self.synthesizer = synthesizer
         reading = whole
         state = .preparing
-        synthesizer.speak(utterance)
+        if decibels > 0 {
+            let louder = LouderVoice(decibels: decibels)
+            self.louder = louder
+            louder.onStart = { [weak self] in self?.state = .speaking }
+            louder.onEnd = { [weak self] in self?.finish(.idle) }
+            // As loud as it goes is better than nothing.
+            louder.onFailure = { [weak self, weak louder] in
+                guard let self, let louder, self.louder === louder else { return }
+                self.stop()
+                self.speak(text, of: whole, language: language, louderBy: 0)
+            }
+            synthesizer.write(utterance) { buffer in
+                if Thread.isMainThread { louder.add(buffer) } else { DispatchQueue.main.async { louder.add(buffer) } }
+            }
+        } else {
+            synthesizer.speak(utterance)
+        }
         // The button only spins until there is sound: don't leave it like that.
         DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak self] in
             guard let self, self.synthesizer === synthesizer, self.state == .preparing else { return }
@@ -143,6 +158,9 @@ final class Speaker: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
 
     private func finish(_ state: State) {
         synthesizer = nil
+        louder?.stop()
+        louder = nil
+        ownVoice?.stop()
         ownVoice = nil
         isPaused = false
         self.state = state
@@ -152,15 +170,19 @@ final class Speaker: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
 
     func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didStart utterance: AVSpeechUtterance) {
         DispatchQueue.main.async {
-            if self.synthesizer === synthesizer { self.state = .speaking }
+            // Played by `louder`, it has only begun to be written.
+            if self.synthesizer === synthesizer, self.louder == nil { self.state = .speaking }
         }
     }
 
-    func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) { ended(synthesizer) }
+    func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
+        DispatchQueue.main.async {
+            guard self.synthesizer === synthesizer else { return }
+            if let louder = self.louder { louder.complete() } else { self.finish(.idle) }
+        }
+    }
 
-    func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) { ended(synthesizer) }
-
-    private func ended(_ synthesizer: AVSpeechSynthesizer) {
+    func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
         DispatchQueue.main.async {
             if self.synthesizer === synthesizer { self.finish(.idle) }
         }
@@ -187,7 +209,8 @@ final class Speaker: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
 
 extension Speaker {
     /// `Musita --say "text"`: reads `text` aloud, printing each state; exits when it is done.
-    static func say(_ text: String) -> Never {
+    /// With `--louder 6.5` after it, that many decibels louder, as over the music in a chat.
+    static func say(_ text: String, louderBy decibels: Float = 0) -> Never {
         let speaker = Speaker()
         var started = false
         let watch = speaker.$state.sink { state in
@@ -204,7 +227,7 @@ extension Speaker {
             }
             fflush(stdout)
         }
-        speaker.toggle(text)
+        speaker.toggle(text, louderBy: decibels)
         guard speaker.isBusy else { exit(0) }  // nothing to read
         withExtendedLifetime(watch) { RunLoop.main.run() }
         exit(0)
