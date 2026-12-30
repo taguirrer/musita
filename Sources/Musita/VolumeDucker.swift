@@ -37,24 +37,41 @@ final class VolumeDucker {
     static var isSomethingPlaying: Bool { defaultOutput().map(isPlaying) ?? false }
 
     /// Fades the volume down, if something was playing.
-    func lower(isPlaying: Bool) {
+    /// - Parameters:
+    ///   - isPlaying: asked off the main thread.
+    ///   - then: told on the main queue, once faded, whether the volume is down.
+    func lower(isPlaying: @escaping () -> Bool, then: ((Bool) -> Void)? = nil) {
         let turn = nextTurn()
         let output = Self.defaultOutput()
         queue.async {
-            guard let output, let uid = AudioInputs.uid(of: output) else { return }
-            self.putBackLeftovers(except: uid)
-            // Still on its way up from the last dictation: it goes back to where it was before that.
-            let note = self.notes[uid]
-            guard isPlaying || note != nil, !Self.isMuted(output), let current = Self.volume(of: output) else { return }
-            let volume = note.flatMap { $0.explains(current) ? $0 : nil }
-                ?? LoweredVolume(original: current, quieter: Self.quieterVolume(than: current, on: output))
-            guard volume.original > 0 else { return }
-            self.notes[uid] = volume
-            let end = self.fade(output, from: current, to: volume.lowered, seconds: Self.secondsDown, turn: turn)
-            guard end != .moved else { return self.leave(uid) }
-            self.held = Held(device: output, uid: uid, volume: volume, settled: end == .arrived)
-            Log.write(String(format: "volume: lowered from %.2f to %.2f", volume.original, volume.lowered))
+            let isDown = output.map { self.fadeDown($0, isPlaying: isPlaying, turn: turn) } ?? false
+            if let then { DispatchQueue.main.async { then(isDown) } }
         }
+    }
+
+    /// On the queue. Returns whether the volume is down.
+    private func fadeDown(_ output: AudioDeviceID, isPlaying: () -> Bool, turn: Int) -> Bool {
+        guard let uid = AudioInputs.uid(of: output) else { return false }
+        putBackLeftovers(except: uid)
+        // Still on its way up from the last dictation: it goes back to where it was before that.
+        var note = notes[uid]
+        guard note != nil || isPlaying(), !Self.isMuted(output), let current = Self.volume(of: output) else { return false }
+        // Moved by the user since it was turned down: it goes back to where they left it.
+        if let held, held.uid == uid, held.settled, held.volume.wasMoved(to: current) { note = nil }
+        let volume = note.flatMap { $0.explains(current) ? $0 : nil }
+            ?? LoweredVolume(original: current, quieter: Self.quieterVolume(than: current, on: output))
+        guard volume.original > 0 else { return false }
+        notes[uid] = volume
+        // In a chat it may be down already.
+        let end = volume.wasMoved(to: current) ? fade(output, from: current, to: volume.lowered, seconds: Self.secondsDown, turn: turn) : .arrived
+        guard end != .moved else {
+            held = nil
+            leave(uid)
+            return false
+        }
+        if held?.volume != volume { Log.write(String(format: "volume: lowered from %.2f to %.2f", volume.original, volume.lowered)) }
+        held = Held(device: output, uid: uid, volume: volume, settled: end == .arrived)
+        return true
     }
 
     /// Fades the volume back to where it was, unless the user moved it meanwhile.
@@ -90,6 +107,33 @@ final class VolumeDucker {
     /// Whether the output is a Bluetooth headset, which changes mode, and may change volume,
     /// when its microphone closes.
     static var outputIsBluetooth: Bool { defaultOutput().map(AudioInputs.isBluetooth) ?? false }
+
+    /// The name of the output in use while it has no volume to move, nil while it has: now, and
+    /// again whenever the output changes. For Settings to say so. Asked away from the main
+    /// thread: while a microphone opens the system may not answer.
+    static func fixedOutputs() -> AsyncStream<String?> {
+        AsyncStream { continuation in
+            let queue = DispatchQueue(label: "musita.output", qos: .userInitiated)
+            let system = AudioObjectID(kAudioObjectSystemObject)
+            let listener: AudioObjectPropertyListenerBlock = { _, _ in continuation.yield(fixedOutput()) }
+            queue.async {
+                var address = defaultOutputAddress
+                AudioObjectAddPropertyListenerBlock(system, &address, queue, listener)
+                continuation.yield(fixedOutput())
+            }
+            continuation.onTermination = { _ in
+                queue.async {
+                    var address = defaultOutputAddress
+                    AudioObjectRemovePropertyListenerBlock(system, &address, queue, listener)
+                }
+            }
+        }
+    }
+
+    private static func fixedOutput() -> String? {
+        guard let output = defaultOutput(), volume(of: output) == nil else { return nil }
+        return AudioInputs.string(output, kAudioObjectPropertyName)
+    }
 
     // MARK: Fading
 
@@ -170,10 +214,12 @@ final class VolumeDucker {
         return value
     }
 
+    private static let defaultOutputAddress = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice,
+                                                                         mScope: kAudioObjectPropertyScopeGlobal,
+                                                                         mElement: kAudioObjectPropertyElementMain)
+
     private static func defaultOutput() -> AudioDeviceID? {
-        var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice,
-                                                 mScope: kAudioObjectPropertyScopeGlobal,
-                                                 mElement: kAudioObjectPropertyElementMain)
+        var address = defaultOutputAddress
         var device = AudioDeviceID(0)
         var size = UInt32(MemoryLayout<AudioDeviceID>.size)
         guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &device) == noErr,
