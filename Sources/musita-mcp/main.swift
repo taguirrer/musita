@@ -5,7 +5,8 @@ import Foundation
 // Musita for AI assistants: an MCP server over standard input and output that ChatGPT, Claude
 // and others start by themselves. It lets them read the transcripts of the meetings recorded
 // with Musita, transcribe audio files on this Mac and, if the user allows it in Settings, read the
-// dictations, the dictionary, the settings and the log. No network; it changes nothing on disk.
+// dictations, the dictionary, the settings and the log, or ask the open app to change things. No
+// network; it changes nothing on disk itself.
 //
 // It ships inside the app but is a program of its own: it works with the app closed, and an
 // update that restarts the app doesn't cut off the assistant.
@@ -27,6 +28,7 @@ enum AppSettings {
     static var keepsHistory: Bool { string(SettingKey.history) != HistoryStore.Retention.off.rawValue }
     /// Asked at each call: turning it off counts at once.
     static var assistantsReadMore: Bool { defaults.bool(forKey: SettingKey.assistantsReadMore) }
+    static var assistantsControl: Bool { defaults.bool(forKey: SettingKey.assistantsControl) }
     static var dictionaries: [URL] {
         [EngineLocator.supportFolder.appendingPathComponent("Dictionary.md")]
             + (defaults.stringArray(forKey: SettingKey.extraDictionaries) ?? []).map { URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath) }

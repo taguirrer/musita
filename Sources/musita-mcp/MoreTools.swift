@@ -21,7 +21,7 @@ extension Tools {
 
     var listDictations: MCPTool {
         MCPTool(name: "list_dictations", title: "List dictations",
-                description: "What the user dictated with Musita, newest first, with date, app and text. Meetings aren't here: use list_meetings.",
+                description: "What the user dictated with Musita, newest first, with date, app, id and text. Meetings aren't here: use list_meetings.",
                 properties: [
                     "query": ["type": "string", "description": "Only dictations that have all these words, in any order. Ignores case and accents."],
                     "app": ["type": "string", "description": "Only those dictated into the app with this in its name."],
@@ -39,7 +39,7 @@ extension Tools {
             let skipped = count(arguments["skip"], otherwise: 0, least: 0)
             let shown = fitting(found.dropFirst(skipped).prefix(count(arguments["limit"], otherwise: 20, most: 200)).map { item in
                 let isWhole = item.text.count <= Self.shownWhole
-                return "\(about(item))" + (isWhole ? "" : " · in part, whole with read_transcript, id: \(item.id.uuidString)") + "\n"
+                return "\(about(item))" + (isWhole ? "" : " · in part, whole with read_transcript") + " · id: \(item.id.uuidString)" + "\n"
                     + (isWhole ? item.text : HistoryLibrary.excerpt(of: item.text, around: query, length: Self.shownWhole))
             })
             return summary(of: shown.count, from: skipped, in: found.count, "dictation(s)") + "\n\n" + shown.joined(separator: "\n\n")
@@ -99,12 +99,12 @@ extension Tools {
 
     var readSettings: MCPTool {
         MCPTool(name: "read_settings", title: "Read the settings",
-                description: "How Musita is set up: every setting, what it is set to and what it means. They can only be changed by the user, in Musita's Settings.",
+                description: "How Musita is set up: every setting, what it is set to and what it means. Those marked \"only the user\" can't be changed with change_setting.",
                 properties: [:]) { _ in
             try checkAllowed()
             return AppSetting.all.map { setting in
                 let (value, isStandard) = setting.value(in: AppSettings.defaults)
-                return "- \(setting.title): \(value)" + (isStandard ? " (not changed)" : "") + (setting.detail.isEmpty ? "" : " · \(setting.detail)")
+                return "- \(setting.key) · \(setting.title): \(value)" + (isStandard ? " (not changed)" : "") + (setting.asks == .userOnly ? " (only the user)" : "") + (setting.detail.isEmpty ? "" : " · \(setting.detail)")
             }.joined(separator: "\n")
         }
     }

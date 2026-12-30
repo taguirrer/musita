@@ -15,6 +15,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// SIGTERM, as the installer sends it: quit as from the menu, not on the spot.
     private var termination: DispatchSourceSignal?
     private var isQuitting = false
+    /// Where AI assistants ask for things, if the user lets them.
+    private var assistants: AssistantDesk!
     /// Sent by a second copy of the app before it leaves: see `InstanceLock`.
     private static let showWindow = Notification.Name("io.github.taguirrer.musita.show-window")
     /// The right-click menu: the window, Settings, the news, the off switch and Quit.
@@ -26,6 +28,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // The menu bar is built once; build it again when the app's language changes.
         var language = UILanguage.current
         NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.assistants?.follow()
             guard let self, UILanguage.current != language else { return }
             language = UILanguage.current
             NSApp.mainMenu = self.mainMenu()
@@ -96,6 +99,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         controller.start()
         updater.start()
+        assistants = AssistantDesk(model: model) { [weak self] in self?.window.show() }
 
         // Until there is a model and a microphone there is nothing to dictate with: show how to
         // finish. And say so if Musita used to paste and is no longer allowed to.

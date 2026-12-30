@@ -52,6 +52,106 @@ import Testing
         #expect((listed?["tools"] as? [[String: Any]])?.first?["name"] as? String == "echo")
     }
 
+    /// Assistants go by it to ask before a tool that changes something.
+    @Test func saysWhichToolsChangeThings() throws {
+        func hints(_ changes: Bool) throws -> NSDictionary {
+            let server = MCPServer(version: "1", instructions: "", tools: [
+                MCPTool(name: "a", title: "A", description: "", properties: [:], changes: changes) { _ in "" },
+            ])
+            let reply = try #require(server.reply(to: Data(#"{"id":1,"method":"tools/list"}"#.utf8)))
+            let result = (try JSONSerialization.jsonObject(with: reply) as? [String: Any])?["result"] as? [String: Any]
+            return try #require((result?["tools"] as? [[String: Any]])?.first?["annotations"] as? NSDictionary)
+        }
+        try #expect(hints(false) == ["title": "A", "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false])
+        try #expect(hints(true) == ["title": "A", "readOnlyHint": false, "destructiveHint": true, "idempotentHint": false, "openWorldHint": false])
+    }
+
+    // MARK: The channel to the app
+
+    /// Short: a socket's path can't have more than 103 characters.
+    private func socketURL() -> URL { FileManager.default.temporaryDirectory.appendingPathComponent("m\(UUID().uuidString.prefix(8))") }
+
+    private func ask(_ request: AssistantRequest, at url: URL) async throws -> AssistantReply {
+        try await withCheckedThrowingContinuation { done in
+            DispatchQueue.global().async { done.resume(with: Result { try AssistantChannel.ask(request, at: url) }) }
+        }
+    }
+
+    @Test func requestsReachTheAppAndRepliesComeBack() async throws {
+        let url = socketURL()
+        var listener = AssistantListener(at: url) { request, reply in
+            dispatchPrecondition(condition: .onQueue(.main))
+            // Later, as when the user is asked.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { reply(.done("\(request)")) }
+        }
+        #expect(listener != nil)
+        let mode = try FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? Int
+        #expect(mode == 0o600)
+        let requests: [AssistantRequest] = [
+            .change(setting: "language", value: "es"), .styleApp(app: "Mail", style: nil, drawnOut: true), .delete(ids: [UUID()]),
+            .addSnippet(trigger: "firma", expansion: String(repeating: "línea\n", count: 5000)), .perform(.startMeeting),
+        ]
+        for request in requests { try await #expect(ask(request, at: url) == .done("\(request)")) }
+        // Several assistants at a time.
+        try await withThrowingTaskGroup(of: Bool.self) { group in
+            for number in 0..<6 {
+                group.addTask {
+                    let request = AssistantRequest.removeWord(term: "\(number)")
+                    return try await self.ask(request, at: url) == .done("\(request)")
+                }
+            }
+            for try await isRight in group { #expect(isRight) }
+        }
+        listener = nil
+        #expect(!FileManager.default.fileExists(atPath: url.path))
+        await #expect(throws: AssistantChannel.Failure.notOpen) { try await self.ask(.perform(.openWindow), at: url) }
+    }
+
+    @Test func aSocketLeftBehindIsTakenOver() async throws {
+        let url = socketURL()
+        try Data("old".utf8).write(to: url)
+        await #expect(throws: AssistantChannel.Failure.notOpen) { try await self.ask(.perform(.openWindow), at: url) }
+        let listener = AssistantListener(at: url) { _, reply in reply(.refused("no")) }
+        try await #expect(ask(.perform(.openWindow), at: url) == .refused("no"))
+        withExtendedLifetime(listener) {}
+    }
+
+    // MARK: Changing settings
+
+    @Test func readsTheValuesAnAssistantWrites() throws {
+        func setting(_ key: String) throws -> AppSetting { try #require(AppSetting.all.first { $0.key == key }) }
+        try #expect(setting(SettingKey.sounds).parse(" True ") == "on")
+        try #expect(setting(SettingKey.sounds).parse("off") == "off")
+        try #expect(setting(SettingKey.style).parse("semiformal") == "semiFormal")
+        try #expect(setting(SettingKey.language).parse("default") == "")
+        #expect(throws: (any Error).self) { try setting(SettingKey.sounds).parse("maybe") }
+        #expect(throws: (any Error).self) { try setting(SettingKey.language).parse("klingon") }
+        #expect(throws: (any Error).self) { try setting(SettingKey.language).parse("") }
+        #expect(throws: (any Error).self) { try setting(SettingKey.appRules).parse("[]") }
+        for setting in AppSetting.all {
+            // What it is until chosen, when that is one of its values, has to be one it takes.
+            if case let .text(standard) = setting.kind, let options = setting.options, ![SettingKey.language].contains(setting.key) {
+                #expect(options.contains(standard), "\(setting.key)")
+            }
+        }
+    }
+
+    /// What records, keeps more or deletes never goes through without a yes, and an assistant can't
+    /// give itself more leave or choose what code runs.
+    @Test func asksBeforeWhatCantBeTakenLightly() throws {
+        let changeable = Dictionary(uniqueKeysWithValues: AppSetting.changeable.map { ($0.key, $0) })
+        for key in [SettingKey.assistantsControl, SettingKey.assistantsReadMore, SettingKey.updateBranch, SettingKey.extraDictionaries, SettingKey.appRules] {
+            #expect(changeable[key] == nil, "\(key)")
+        }
+        let asked = [(SettingKey.history, "day"), (SettingKey.history, "forever"), (SettingKey.history, ""), (SettingKey.keepVoice, "off"), (SettingKey.keepVoice, "on"),
+                     (SettingKey.clipboardHistory, "on"), (SettingKey.offerCalls, "on"), (SettingKey.callAudio, "everything"), (SettingKey.callAudio, ""),
+                     (SettingKey.trainAtNight, "on"), (SettingKey.enabled, "on"), (SettingKey.autoUpdate, "off")]
+        for (key, value) in asked { #expect(changeable[key]?.asks(toSet: value) == true, "\(key) \(value)") }
+        for (key, value) in [(SettingKey.sounds, "off"), (SettingKey.offerCalls, "off"), (SettingKey.callAudio, "off"), (SettingKey.language, "es")] {
+            #expect(changeable[key]?.asks(toSet: value) == false, "\(key) \(value)")
+        }
+    }
+
     @Test func repliesStayOnOneLineAndBadInputIsAnError() throws {
         let reply = try #require(server.reply(to: Data(#"{"id":1,"method":"tools/call","params":{"name":"echo","arguments":{"text":"a\nb"}}}"#.utf8)))
         #expect(!reply.contains(0x0A))
@@ -137,7 +237,8 @@ import Testing
     @Test func everySettingIsDescribedOnce() throws {
         let source = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .appendingPathComponent("../../Sources/DictationCore/AppSettings.swift").standardizedFileURL
-        let keys = try String(contentsOf: source, encoding: .utf8).matches(of: #/static let \w+ = "(\w+)"/#).map { String($0.1) }
+        let names = try #require(String(contentsOf: source, encoding: .utf8).components(separatedBy: "struct AppSetting {").first)
+        let keys = names.matches(of: #/static let \w+ = "(\w+)"/#).map { String($0.1) }
         #expect(keys.count > 30)
         let described = AppSetting.all.map(\.key)
         #expect(Set(described).count == described.count)

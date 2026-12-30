@@ -11,16 +11,19 @@ public struct MCPTool {
     /// JSON Schema of each argument.
     public let properties: [String: [String: Any]]
     public let required: [String]
+    /// Whether it changes anything, for clients to ask the user first.
+    public let changes: Bool
     /// Returns the text the assistant gets. What it throws is told to the assistant too.
     public let run: (Arguments) throws -> String
 
     public init(name: String, title: String, description: String, properties: [String: [String: Any]],
-                required: [String] = [], run: @escaping (Arguments) throws -> String) {
+                required: [String] = [], changes: Bool = false, run: @escaping (Arguments) throws -> String) {
         self.name = name
         self.title = title
         self.description = description
         self.properties = properties
         self.required = required
+        self.changes = changes
         self.run = run
     }
 }
@@ -94,8 +97,8 @@ public final class MCPServer {
     private func describe(_ tool: MCPTool) -> [String: Any] {
         ["name": tool.name, "title": tool.title, "description": tool.description,
          "inputSchema": ["type": "object", "properties": tool.properties, "required": tool.required, "additionalProperties": false] as [String: Any],
-         // Nothing on the Mac changes and nothing is fetched, so clients needn't ask each time.
-         "annotations": ["title": tool.title, "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false] as [String: Any]]
+         // Where nothing on the Mac changes, clients needn't ask each time.
+         "annotations": ["title": tool.title, "readOnlyHint": !tool.changes, "destructiveHint": tool.changes, "idempotentHint": !tool.changes, "openWorldHint": false] as [String: Any]]
     }
 
     private func encode(_ body: [String: Any]) -> Data? {
