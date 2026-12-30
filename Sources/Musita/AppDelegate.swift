@@ -95,6 +95,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
         controller.start()
+        model.resumeExtras()
         updater.start()
 
         // Until there is a model and a microphone there is nothing to dictate with: show how to
@@ -252,11 +253,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return main
     }
 
-    /// The right-click menu holds only what the panel doesn't: the window, Settings, the news,
-    /// the off switch and Quit. The state is in the icon and its tooltip; meetings and the
-    /// clipboard are in the panel; ⌃⌘V pastes the last dictation from anywhere.
+    /// The right-click menu holds only what the panel doesn't: the state in words, the window,
+    /// Settings, the news, the off switch and Quit. Meetings and the clipboard are in the panel;
+    /// ⌃⌘V pastes the last dictation from anywhere.
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
+        for line in stateLines {
+            let state = NSMenuItem(title: line, action: nil, keyEquivalent: "")
+            state.isEnabled = false
+            menu.addItem(state)
+        }
+        menu.addItem(.separator())
         menu.addItem(item(tr("Abrir Musita…", "Open Musita…"), #selector(openWindow)))
         menu.addItem(item(tr("Ajustes…", "Settings…"), #selector(openSettings), key: ","))
         menu.addItem(item(tr("Novedades…", "What's New…"), #selector(showNews)))
@@ -265,6 +272,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                           #selector(toggleEnabled)))
         menu.addItem(item(tr("Salir de Musita", "Quit Musita"), #selector(quit), key: "q"))
     }
+
+    /// What Musita is doing, and what the updater has to say if anything.
+    private var stateLines: [String] { [statusText(), updater?.notice].compactMap { $0 } }
 
     private func statusText() -> String {
         if !controller.isEnabled { return tr("Apagado", "Off") }
@@ -292,7 +302,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case .ready: state = controller.isRecording || controller.isChatting ? .listening : .ready
         }
         statusItem.button?.image = StatusIcon.image(state, badge: updater?.isUpdating ?? false)
-        statusItem.button?.toolTip = [statusText(), updater?.notice].compactMap { $0 }.joined(separator: "\n")
+        // Not a tooltip: when macOS misses the pointer leaving the icon, one stays up for good, and
+        // each time it is set (every dictation) it moves next to the pointer, over other apps.
+        statusItem.button?.setAccessibilityHelp(stateLines.joined(separator: "\n"))
     }
 
     private func item(_ title: String, _ action: Selector, key: String = "") -> NSMenuItem {
