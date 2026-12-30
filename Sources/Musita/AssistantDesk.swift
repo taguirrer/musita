@@ -6,7 +6,7 @@ import Engines
 /// it, if the user lets assistants control Musita. What records, keeps more, deletes, downloads or
 /// has other words typed than those said waits for a click on a notice at the top of the screen: an
 /// assistant may be repeating what it read in somebody else's text. The rest is done at once and the pill
-/// says so. All on the main queue.
+/// says so. It also tells what the app is doing. All on the main queue.
 final class AssistantDesk {
     typealias Reply = (AssistantReply) -> Void
 
@@ -18,6 +18,8 @@ final class AssistantDesk {
     private var listener: AssistantListener?
     /// Tells apart the question on screen from those before it.
     private var question = 0
+    /// Takes back the question on screen, if any.
+    private var withdraw: (() -> Void)?
     private var controller: DictationController { model.controller }
 
     init(model: AppModel, openWindow: @escaping () -> Void) {
@@ -26,16 +28,20 @@ final class AssistantDesk {
         follow()
     }
 
-    /// Listens only while the user allows it. Called whenever a preference changes.
+    /// Listens only while the user allows something it is for. Called whenever a preference changes.
     func follow() {
-        guard Settings.assistantsControl != (listener != nil) else { return }
-        guard Settings.assistantsControl else {
+        if !Settings.assistantsControl { withdraw?() }
+        let listens = Settings.assistantsControl || Settings.assistantsReadMore
+        guard listens != (listener != nil) else { return }
+        guard listens else {
             listener = nil
-            banner.hide()
             return
         }
         listener = AssistantListener(at: Settings.assistantsURL) { [weak self] request, reply in
-            guard let self, Settings.assistantsControl else { return reply(.refused("The user doesn't let assistants control Musita.")) }
+            guard let self else { return reply(.refused("Musita is closing.")) }
+            // Told to whoever may do either: to stop a meeting one has to know there is one.
+            if request == .state, Settings.assistantsControl || Settings.assistantsReadMore { return reply(.done(self.state)) }
+            guard Settings.assistantsControl else { return reply(.refused("The user doesn't let assistants control Musita.")) }
             self.answer(request, reply)
         }
         if listener == nil { Log.error("assistants: can't listen at \(Settings.assistantsURL.path)") }
@@ -53,6 +59,7 @@ final class AssistantDesk {
         case let .ignoreLearned(heard, meant): ignoreLearned(heard, meant, reply)
         case let .delete(ids): delete(ids, reply)
         case let .perform(action): perform(action, reply)
+        case .state: reply(.done(state))
         }
     }
 
@@ -68,9 +75,11 @@ final class AssistantDesk {
         func end(_ body: () -> Void) {
             guard asked == question else { return }
             question += 1
+            withdraw = nil
             banner.hide()
             body()
         }
+        withdraw = { end { reply(.refused("The user no longer lets assistants control Musita, so nothing changed.")) } }
         banner.show(title, detail, app: Bundle.main.bundlePath, action: action, countdown: AssistantChannel.userPatience, refusal: "No",
                     dismiss: {
                         end {
@@ -96,6 +105,82 @@ final class AssistantDesk {
     private static func short(_ text: String, _ length: Int = 28) -> String {
         let line = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
         return line.count > length ? line.prefix(length) + "…" : line
+    }
+
+    // MARK: What it is doing
+
+    /// Not what is being said: only that something is.
+    private var state: String {
+        var lines = ["Musita \(Updater.version) is \(controller.isEnabled ? "on" : "switched off")."]
+        lines.append("Now: \(activity)")
+        switch controller.status {
+        case _ where !controller.isEnabled: lines.append("Engine: none loaded while Musita is switched off")
+        case .loading: lines.append("Engine: loading")
+        case .noModel: lines.append("Engine: none, its model isn't on this Mac and hasn't been asked for")
+        case .downloading: lines.append("Engine: waiting for its model to be downloaded")
+        case let .ready(engine): lines.append("Engine: \(engine), ready")
+        case let .failed(why): lines.append("Engine: failed: \(why)")
+        }
+        for job in controller.downloads.jobs.values.sorted(by: { $0.model.title < $1.model.title }) {
+            let phase: String
+            switch job.phase {
+            case .checking: phase = "checking that it arrived intact"
+            case .waiting: phase = "waiting for a connection, at \(Int(job.fraction * 100))%"
+            case .downloading: phase = "\(Int(job.fraction * 100))%"
+            }
+            lines.append("Downloading \(job.model.title): \(phase) of \(ByteCountFormatter.string(fromByteCount: job.total, countStyle: .file))")
+        }
+        if let training { lines.append("Learning the user's voice: \(training)") }
+        switch model.updater.phase {
+        case .idle: break
+        case .checking: lines.append("Update: looking for one")
+        case .building: lines.append("Update: getting one ready")
+        case .waiting: lines.append("Update: ready, waiting for Musita to be free")
+        case .installing: lines.append("Update: installing, Musita is about to restart")
+        }
+        switch model.microphone {
+        case .granted: break
+        case .denied: lines.append("Problem: macOS doesn't let Musita use the microphone (System Settings › Privacy & Security › Microphone)")
+        case .notAsked: lines.append("Problem: the user hasn't given Musita the microphone yet")
+        }
+        if controller.isEnabled, !controller.hotkeyActive { lines.append("Problem: macOS doesn't let the dictation key be used") }
+        switch model.control {
+        case .none: lines.append("Pasting: the user pastes each dictation, as Musita isn't allowed to")
+        case .someApps: lines.append("Pasting: by itself in the apps the user chose")
+        case .allApps: lines.append("Pasting: by itself in any app")
+        }
+        if banner.isShowing { lines.append("Waiting for the user to answer a question at the top of the screen") }
+        return lines.joined(separator: "\n")
+    }
+
+    private var activity: String {
+        if let start = controller.meetingStartedAt {
+            return "recording a meeting for \(max(0, Int(Date().timeIntervalSince(start) / 60))) minute(s)"
+        }
+        if controller.isChatting { return "in a spoken chat with Claude" }
+        if controller.isRecording { return "recording a dictation" }
+        if controller.isTranscribing { return "turning a recording into text" }
+        return controller.isBusy ? "busy with a dictation" : "nothing"
+    }
+
+    private var training: String? {
+        switch model.training.phase {
+        case .off: return nil
+        case let .fetching(done): return "downloading what it needs, \(Int(done * 100))%"
+        case let .failed(why): return "failed: \(why)"
+        case let .training(done): return "training, \(Int(done * 100))%"
+        case .examining: return "checking whether the new model does better"
+        case let .waiting(wait):
+            switch wait {
+            case nil: return "on"
+            case let .voice(minutes, needed)?: return "has \(minutes) of the \(needed) minutes of new voice it takes"
+            case .power?: return "waiting for the Mac to be plugged in"
+            case .lid?: return "waiting for the lid to be open"
+            case .use?: return "waiting for the Mac to be left alone for 10 minutes"
+            case .memory?: return "waiting for free memory"
+            case .throttled?: return "waiting, the Mac is hot or saving power"
+            }
+        }
     }
 
     // MARK: Settings
@@ -129,7 +214,7 @@ final class AssistantDesk {
             self.apply(key, value)
             Log.write("assistants: changed \(key)")
             let result = missing.isEmpty ? "\(setting.title) is now \(setting.value(in: .standard).text)."
-                : "Musita is downloading \(missing.map(\.title).joined(separator: " and ")); \(setting.title) changes by itself once it is here."
+                : "Musita is downloading \(missing.map(\.title).joined(separator: " and ")); \(setting.title) changes by itself once it is here. read_state says how far it has got."
             self.done(result, shown: setting.asks(toSet: value) || !missing.isEmpty ? nil : words.told, reply)
         }
         // Set again to what it is, there is nothing to ask about.

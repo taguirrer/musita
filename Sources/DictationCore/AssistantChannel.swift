@@ -1,6 +1,6 @@
 import Foundation
 
-/// What an AI assistant can ask the open app to do, through `musita-mcp`.
+/// What an AI assistant can ask the open app to do, or to tell, through `musita-mcp`.
 public enum AssistantRequest: Codable, Equatable {
     /// - Parameter value: as the assistant wrote it: see `AppSetting.parse`.
     case change(setting: String, value: String)
@@ -14,6 +14,8 @@ public enum AssistantRequest: Codable, Equatable {
     case ignoreLearned(heard: String, meant: String)
     case delete(ids: [UUID])
     case perform(Action)
+    /// What the app is doing now. The only one that changes nothing.
+    case state
 
     public enum Action: String, Codable, CaseIterable {
         case startMeeting = "start_meeting"

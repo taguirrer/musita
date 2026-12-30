@@ -109,6 +109,69 @@ extension Tools {
         }
     }
 
+    var readState: MCPTool {
+        MCPTool(name: "read_state", title: "Read the state",
+                description: "What Musita is doing right now: whether it is recording, in a meeting or in a chat, which engine is loaded, how far its downloads and updates have got, and what stops it from working. Musita has to be open.",
+                properties: [:]) { _ in try ask(.state) }
+    }
+
+    var readClipboard: MCPTool {
+        MCPTool(name: "read_clipboard", title: "Read the clipboard history",
+                description: "What the user copied in any app, newest first: text, images (their size and file) and files (their paths). Only when the user asks about something they copied. It can have passwords and other people's data: don't repeat those unless asked to.",
+                properties: [
+                    "query": ["type": "string", "description": "Only text or files with all these words, in any order. Ignores case and accents."],
+                    "kind": ["type": "string", "enum": ["text", "image", "files"]],
+                    "app": ["type": "string", "description": "Only what was copied in the app with this in its name."],
+                    "since": Self.since, "until": Self.until,
+                    "limit": ["type": "integer", "description": "How many at most. 10 by default.", "minimum": 1, "maximum": 100],
+                    "skip": Self.skip,
+                    "id": ["type": "string", "description": "To read one whole, by the id given here, instead of a list."],
+                    "offset": Self.offset,
+                ]) { arguments in
+            guard AppSettings.assistantsReadClipboard else {
+                throw EngineError("The user hasn't let assistants read the clipboard history. They can in Musita: Settings › Privacy › \"\(tr("Leer el portapapeles", "Read the clipboard history"))\". It counts at once; don't look for the data elsewhere.")
+            }
+            guard AppSettings.keepsHistory else { return "Musita is set not to save the history (Settings › Privacy), so what was copied can't be read from here." }
+            let url = EngineLocator.supportFolder.appendingPathComponent("Clipboard.json")
+            let all: [ClipItem]
+            do { all = try ClipboardStore.peek(url, retention: AppSettings.retention) } catch { throw Problem.reading(url, error) }
+            if let id = arguments["id"] as? String {
+                guard let item = all.first(where: { $0.id.uuidString == id.uppercased() }) else { throw EngineError("nothing copied has the id '\(id)': use one of those read_clipboard lists") }
+                guard item.kind != .image else { return about(item) }
+                let page = TextPage(of: item.text, from: count(arguments["offset"], otherwise: 0, least: 0))
+                return "\(about(item))\n\n\(page.text)" + (page.hasMore ? "\n\n[There is more: call read_clipboard with this id and offset \(page.end).]" : "")
+            }
+            guard !all.isEmpty else { return "The clipboard history is empty." }
+            let wanted = arguments["kind"] as? String
+            let kind = wanted.flatMap(ClipItem.Kind.init)
+            guard wanted == nil || kind != nil else { throw EngineError("unknown kind '\(wanted ?? "")': use text, image or files") }
+            let query = arguments["query"] as? String ?? "", app = arguments["app"] as? String ?? ""
+            let since = try day(arguments["since"]), until = try endOfDay(arguments["until"])
+            let found = all.filter { item in
+                if let kind, item.kind != kind { return false }
+                if let since, item.date < since { return false }
+                if let until, item.date >= until { return false }
+                return item.matches(query, app: app)
+            }
+            guard !found.isEmpty else { return "Nothing copied matches." }
+            let skipped = count(arguments["skip"], otherwise: 0, least: 0)
+            let shown = fitting(found.dropFirst(skipped).prefix(count(arguments["limit"], otherwise: 10, most: 100)).map { item in
+                guard item.kind != .image else { return about(item) }
+                let isWhole = item.text.count <= Self.shownWhole
+                return about(item) + (isWhole ? "" : " · in part, whole with its id") + "\n"
+                    + (isWhole ? item.text : HistoryLibrary.excerpt(of: item.text, around: query, length: Self.shownWhole))
+            })
+            return summary(of: shown.count, from: skipped, in: found.count, "thing(s) copied") + "\n\n" + shown.joined(separator: "\n\n")
+        }
+    }
+
+    private func about(_ item: ClipItem) -> String {
+        var line = "\(date(item.date)) · \(item.app ?? "unknown app") · \(item.kind.rawValue)"
+        if let width = item.pixelWidth, let height = item.pixelHeight { line += " · \(width)×\(height)" }
+        if let name = item.imageFile { line += " · \(EngineLocator.supportFolder.appendingPathComponent("Clipboard/\(name)").path)" }
+        return line + " · id: \(item.id.uuidString)"
+    }
+
     var readLog: MCPTool {
         MCPTool(name: "read_log", title: "Read the log",
                 description: "What Musita noted as it worked, the newest lines, oldest first, in the Mac's own time: to find out what went wrong. It has times, lengths, app names and errors, never what was dictated.",

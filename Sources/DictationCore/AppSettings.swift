@@ -39,6 +39,8 @@ public enum SettingKey {
     /// AI assistants may read the dictations, the dictionary, the settings and the log, and not
     /// only the meetings.
     public static let assistantsReadMore = "assistantsReadMore"
+    /// AI assistants may read what was copied.
+    public static let assistantsReadClipboard = "assistantsReadClipboard"
     /// AI assistants may change settings and use the app.
     public static let assistantsControl = "assistantsControl"
     /// More dictionaries, set by hand: see the README.
@@ -192,6 +194,7 @@ public struct AppSetting {
         AppSetting(SettingKey.history, "Keep history", "Guardar historial", "forever, month (30 days), day (24 hours) or off. A shorter one deletes what is older.", .text(standard: "forever"), options: HistoryStore.Retention.allCases.map(\.rawValue), asks: .always),
         AppSetting(SettingKey.clipboardHistory, "Clipboard history", "Historial del portapapeles", "", .toggle(standard: true), asks: .to(["on"])),
         AppSetting(SettingKey.assistantsReadMore, "Read my dictations too", "Leer también mis dictados", "Whether assistants can read the dictations, the dictionary, the settings and the log.", .toggle(standard: false), asks: .userOnly),
+        AppSetting(SettingKey.assistantsReadClipboard, "Read the clipboard history", "Leer el portapapeles", "Whether assistants can read what was copied.", .toggle(standard: false), asks: .userOnly),
         AppSetting(SettingKey.assistantsControl, "Control Musita", "Controlar Musita", "Whether assistants can change settings and use the app.", .toggle(standard: false), asks: .userOnly),
     ]
 }
