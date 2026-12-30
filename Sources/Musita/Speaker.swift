@@ -5,7 +5,8 @@ import DictationCore
 
 /// Reads the panel's text aloud with the voices macOS has, on this Mac and with nothing to
 /// download. Which one is up to `SpeechVoice`: a better one the user adds in System Settings is
-/// used by itself.
+/// used by itself. Someone who has a voice made from their own can have it read instead, with
+/// macOS's to fall back on: see `OwnVoiceReader`.
 final class Speaker: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
     enum State: Equatable {
         case idle
@@ -27,6 +28,8 @@ final class Speaker: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
 
     /// One for each text, so that what an old one still has to say about itself is ignored.
     private var synthesizer: AVSpeechSynthesizer?
+    /// The same, when it is the user's own voice that reads.
+    private var ownVoice: OwnVoiceReader?
 
     /// A speaker frozen in one state, for screenshots.
     init(preview: State = .idle) {
@@ -57,13 +60,15 @@ final class Speaker: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
 
     /// Holds the reading where it is.
     func pause() {
-        guard state == .speaking, !isPaused, synthesizer?.pauseSpeaking(at: .immediate) == true else { return }
+        guard state == .speaking, !isPaused else { return }
+        if let ownVoice { ownVoice.pause() } else if synthesizer?.pauseSpeaking(at: .immediate) != true { return }
         isPaused = true
     }
 
     func resume() {
         guard isPaused else { return }
         isPaused = false
+        ownVoice?.resume()
         synthesizer?.continueSpeaking()
     }
 
@@ -73,6 +78,7 @@ final class Speaker: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
     func stop() {
         guard isBusy else { return }
         let old = synthesizer
+        ownVoice?.stop()
         finish(.idle)
         old?.stopSpeaking(at: .immediate)
     }
@@ -84,7 +90,36 @@ final class Speaker: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
 
     private func speak(_ text: String) {
         lastText = text
-        guard let voice = Self.voice(for: SpeechVoice.language(of: text)) else {
+        let language = SpeechVoice.language(of: text)
+        if Settings.ownVoice, OwnVoiceReader.isInstalled, (language ?? UILanguage.current.rawValue) == "es" {
+            speakInOwnVoice(text)
+        } else {
+            speak(text, of: text, language: language)
+        }
+    }
+
+    private func speakInOwnVoice(_ text: String) {
+        Log.write("voice: reading \(text.count) characters with the user's own")
+        reading = text
+        state = .preparing
+        var reader: OwnVoiceReader?
+        reader = OwnVoiceReader(text) { [weak self] event in
+            guard let self, let current = self.ownVoice, current === reader else { return }
+            switch event {
+            case .speaking: self.state = .speaking
+            case .finished: self.finish(.idle)
+            case let .failed(rest):
+                self.ownVoice = nil
+                self.isPaused = false
+                self.speak(rest, of: text, language: "es")
+            }
+        }
+        ownVoice = reader
+    }
+
+    /// With a voice of macOS's. `text` is what is left to read of `whole`.
+    private func speak(_ text: String, of whole: String, language: String?) {
+        guard let voice = Self.voice(for: language) else {
             return finish(.failed(tr("macOS no tiene ninguna voz instalada. Añade una en Ajustes del Sistema › Accesibilidad › Lectura y voz.",
                                      "macOS has no voice installed. Add one in System Settings › Accessibility › Read & Speak.")))
         }
@@ -94,7 +129,7 @@ final class Speaker: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
         let synthesizer = AVSpeechSynthesizer()
         synthesizer.delegate = self
         self.synthesizer = synthesizer
-        reading = text
+        reading = whole
         state = .preparing
         synthesizer.speak(utterance)
         // The button only spins until there is sound: don't leave it like that.
@@ -108,6 +143,7 @@ final class Speaker: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
 
     private func finish(_ state: State) {
         synthesizer = nil
+        ownVoice = nil
         isPaused = false
         self.state = state
     }
