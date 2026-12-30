@@ -140,6 +140,7 @@ enum Snapshot {
         let byHand = AppModel.preview(control: .none), someApps = AppModel.preview(control: .someApps)
         for (name, step, model) in [("welcome-model", WelcomeView.Step.model, fresh), ("welcome-try-microphone", .tryIt, fresh),
                                     ("welcome-try-downloading", .tryIt, engineComing), ("welcome-try", .tryIt, byHand),
+                                    ("welcome-set-up", .setUp, byHand),
                                     ("welcome-paste", .paste, byHand), ("welcome-paste-some-apps", .paste, someApps),
                                     ("welcome-paste-done", .paste, ready)] {
             views.append((name, AnyView(WelcomeView(model: model, step: step).ignoresSafeArea()), MainWindow.size))

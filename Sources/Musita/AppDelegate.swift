@@ -95,6 +95,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
         controller.start()
+        model.resumeExtras()
         updater.start()
 
         // Until there is a model and a microphone there is nothing to dictate with: show how to
