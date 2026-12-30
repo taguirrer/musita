@@ -334,9 +334,13 @@ Select a text, say "make it more formal" or "translate it", see the result and a
 
 Say "síííí" and both engines write "Sí", however long it lasts. Showing Whisper examples ("Holaaaa") in its prompt works for the words shown and about half the time for others, and Cohere takes no prompt. So `DrawnOut` listens to the audio itself: a held vowel is a voiced sound whose spectrum hardly changes for far longer than speech needs. The engine's word times and the vowel's formants say which word and letter it was, as the times alone are off by up to a few tenths of a second. More seconds, more letters.
 
-What is found is kept apart from the text and written into it last, so the dictionary, the snippets, the language model and the recordings kept for training all have the word as it is spelt. Words of hesitation ("que…", "the…") are left alone, and taking a drawn-out word back by hand teaches nothing.
+What is found is kept apart from the text and written into it last, so the dictionary, the snippets, the language model and the recordings kept for training all have the word as it is spelt. Taking a drawn-out word back by hand teaches nothing.
 
-A sound counts from 0.7 s, or from 0.5 s in words people do draw out ("sí", "no", "hola"). Measured on nine phrases by two synthetic voices, with a vowel made longer and its pitch and loudness moving as a real voice's do, and on 200 clips (about 40 minutes) of ordinary read speech in Spanish and English:
+A sound counts from 0.9 s, in any word and any language. People also hold a vowel while they think of what to say next, and only how long tells the two apart: in 273 real dictations by one person (an hour, December 2026) the longest vowel held that way lasted 0.84 s ("crear"), and nothing is written drawn out any more. It used to be 0.7 s, or 0.5 s for a list of words people do draw out, with another of hesitations left alone: too low, and lists only serve the languages they are written in.
+
+A hum isn't a vowel. The five longest sounds in those dictations, 0.85 to 1.12 s, were no voice but low noise in a pause, mostly at 50 Hz, as steady as a held vowel: one wrote "Españaaaaaa". So how loud a sound is gets measured without what is below 100 Hz, and a pause with a hum counts as silence.
+
+With 116 vowels of those dictations made a second longer by repeating their middle, 76 were heard, 67 of them in the right word. The figures below are from before these changes. Measured on nine phrases by two synthetic voices, with a vowel made longer and its pitch and loudness moving as a real voice's do, and on 200 clips (about 40 minutes) of ordinary read speech in Spanish and English:
 
 | | Cohere | Whisper |
 |---|---|---|
@@ -345,7 +349,7 @@ A sound counts from 0.7 s, or from 0.5 s in words people do draw out ("sí", "no
 | 0.6 s longer | 4 | 4 |
 | Ordinary speech written drawn out | 1 of 200 | 1 of 200 |
 
-Up to four times in eighteen the word next to it was drawn out instead ("muyyy guapa"), more often with Whisper, whose times are looser; the letter can also be another vowel of the same word. No real voice has been measured yet. `musita-cli --drawn-out` shows what is heard in a recording. The word times cost Cohere nothing; Whisper has to write them among the words, which changes a word or a comma in one clip of ten and leaves its error rate as it was (2.84 % and 2.88 %), so they are only asked for when some app wants drawn-out vowels.
+Up to four times in eighteen the word next to it was drawn out instead ("muyyy guapa"), more often with Whisper, whose times are looser; the letter can also be another vowel of the same word. `musita-cli --drawn-out` shows what is heard in a recording. The word times cost Cohere nothing; Whisper has to write them among the words, which changes a word or a comma in one clip of ten and leaves its error rate as it was (2.84 % and 2.88 %), so they are only asked for when some app wants drawn-out vowels.
 
 ### What is kept
 

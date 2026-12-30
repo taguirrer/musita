@@ -55,32 +55,13 @@ public enum DrawnOut {
         }
     }
 
-    /// A vowel held at least this long was drawn out. In forty minutes of ordinary read Spanish
-    /// and English hardly any sound lasts as long (see "Drawn-out vowels" in docs/design.md).
-    public static let shortest = 0.7
+    /// A vowel held at least this long, in seconds, was drawn out. Someone thinking of what to
+    /// say next holds one too, for up to 0.84 s in an hour of real dictations, in any word
+    /// (see "Drawn-out vowels" in docs/design.md).
+    public static let shortest = 0.9
     /// How much the sound may change and still be the same vowel. A voice moves its pitch and
     /// loudness while it holds one: a tighter limit misses half of those.
     private static let steadiness: Float = 1.25
-
-    /// Enough for a word people do draw out ("sí", "no", "hola", "please"): hearing one held is
-    /// no surprise, so it takes less to believe it.
-    static let shortestExpressive = 0.5
-    static let expressive: Set<String> = [
-        "si", "no", "hola", "adios", "vale", "bueno", "buena", "buenas", "buenos", "buenisimo", "buenisima", "gracias", "venga", "porfa",
-        "favor", "muy", "mucho", "mucha", "muchas", "muchos", "muchisimo", "muchisimas", "tanto", "tan", "nada", "todo", "nunca", "siempre",
-        "guapa", "guapo", "guay", "genial", "increible", "brutal", "tio", "tia", "madre", "dios", "jo", "ay", "uy", "oye", "claro",
-        "super", "largo", "larga", "lento", "amor", "quiero", "ole", "ya", "hey", "wow", "yes", "yeah", "yay", "so", "very", "really", "please",
-        "hello", "hi", "bye", "love", "nice", "cool", "long", "never", "way", "oh", "ah", "oui", "ciao", "ja", "nein", "sim", "adeu", "molt",
-    ]
-
-    /// Words people hold while they think of the next one ("que…", "the…"): that is
-    /// hesitation, not emphasis.
-    static let hesitations: Set<String> = [
-        "que", "de", "del", "la", "el", "lo", "los", "las", "un", "una", "y", "e", "o", "u", "a", "al", "en", "con", "por", "para",
-        "pues", "este", "esto", "como", "entonces", "se", "me", "te", "le", "su", "mi", "tu", "es",
-        "the", "and", "of", "to", "in", "is", "an", "or", "for", "with", "that", "um", "uh", "er",
-        "i", "per", "amb", "els", "les", "et", "le", "des", "du", "und", "der", "die", "das", "il", "di", "e", "do", "da", "os", "as",
-    ]
 
     // MARK: Listening
 
@@ -129,6 +110,20 @@ public enum DrawnOut {
         return found
     }
 
+    /// Without what is lower than a voice: the hum of the mains or of a fan goes on through a
+    /// pause as steadily as a held vowel, and would be taken for one. Only for telling how loud
+    /// it is: a deep voice needs its lowest tone to be known as a voice.
+    private static func withoutHum(_ samples: [Float]) -> [Float] {
+        // Two second-order high-pass filters at 100 Hz (Butterworth): 50 Hz loses 24 dB.
+        let turn = 2 * Double.pi * 100 / Double(Audio.sampleRate)
+        let coefficients = [0.5412, 1.3066].flatMap { quality -> [Double] in
+            let width = sin(turn) / (2 * quality), whole = 1 + width, edge = (1 + cos(turn)) / 2
+            return [edge, -2 * edge, edge, -2 * cos(turn), 1 - width].map { $0 / whole }
+        }
+        guard var filter = vDSP.Biquad(coefficients: coefficients, channelCount: 1, sectionCount: 2, ofType: Float.self) else { return samples }
+        return filter.apply(input: samples)
+    }
+
     /// For each frame, the shape of its spectrum (log energy in bands, loudness taken out,
     /// smoothed over a tenth of a second), the spectrum itself up to 5 kHz, and whether it is
     /// a loud voiced sound.
@@ -142,6 +137,7 @@ public enum DrawnOut {
         let edges = (0...bands).map { Int(150 * pow(5000.0 / 150, Double($0) / Double(bands)) / Double(Audio.sampleRate) * Double(fftSize)) }
         let zeros = [Float](repeating: 0, count: fftSize)
         var real = zeros, imaginary = zeros, outReal = zeros, outImaginary = zeros
+        let audible = withoutHum(samples)
         var raw: [[Float]] = [], spectra: [[Float]] = [], levels: [Float] = [], periodic: [Bool] = []
         for frame in 0..<frames {
             let start = frame * hop
@@ -159,7 +155,7 @@ public enum DrawnOut {
             let mean = shape.reduce(0, +) / Float(bands)
             raw.append(shape.map { $0 - mean })
             spectra.append(Array(power[..<Formants.bins]))
-            levels.append(Audio.rms(samples[start..<start + window]))
+            levels.append(Audio.rms(audible[start..<start + window]))
             // The spectrum's own spectrum is the autocorrelation: a voice repeats itself every
             // 2.5 to 12.5 ms (80 to 400 Hz), noise doesn't.
             vDSP_DFT_Execute(setup, power, imaginary, &outReal, &outImaginary)
@@ -183,7 +179,7 @@ public enum DrawnOut {
 
     /// The words of `words` whose vowels were drawn out in `samples`, in order.
     public static func stretches(in samples: [Float], words: [TimedWord]) -> [Stretch] {
-        words.isEmpty ? [] : stretches(sounds(in: samples, shortest: shortestExpressive), words: words)
+        words.isEmpty ? [] : stretches(sounds(in: samples), words: words)
     }
 
     /// The engine's times are off by a tenth of a second or two, Whisper's by more, so the word
@@ -197,25 +193,17 @@ public enum DrawnOut {
             // is no use: it often puts it well before the vowel is over.
             let under = words.lastIndex { $0.start <= sound.start + 0.05 } ?? 0
             var best: (word: Int, letter: Int, cost: Double)?
-            var hesitation = Double.infinity
             for index in max(0, under - 1)...min(words.count - 1, under + 1) {
                 for (letter, vowel, offset) in vowels(of: bare[index]) {
                     let late = abs(sound.start - words[index].start - offset)
                     guard late < farthest else { continue }
                     let cost = (sound.distances[vowel] ?? 0) + late * 2
-                    if hesitations.contains(bare[index].lowercased()) {
-                        hesitation = min(hesitation, cost)
-                        continue
-                    }
                     // On a tie the later one: vowels are drawn out at the end more than anywhere.
                     if cost <= best?.cost ?? unlike { best = (index, letter, cost) }
                 }
             }
-            // Nothing near sounds like it (a hum, music, a word the engine left out), or it may
-            // as well be a "que…" next to it.
-            guard let best, best.cost + 0.2 < hesitation,
-                  sound.seconds >= (expressive.contains(plain(bare[best.word])) ? shortestExpressive : shortest),
-                  sound.seconds > found[best.word]?.seconds ?? 0 else { continue }
+            // Otherwise nothing near sounds like it: a hum, music, a word the engine left out.
+            guard let best, sound.seconds > found[best.word]?.seconds ?? 0 else { continue }
             found[best.word] = (best.letter, sound.seconds)
         }
         return found.keys.sorted().map { index in
@@ -229,9 +217,9 @@ public enum DrawnOut {
     /// A match worse than this is none.
     private static let unlike = 1.5
 
-    /// Three letters for a vowel just drawn out, one more for each fifth of a second, up to ten.
+    /// Five letters for a second, one more for each fifth of a second after it, up to ten.
     static func letters(for seconds: Double) -> Int {
-        min(10, 3 + max(0, Int((seconds - shortestExpressive) / 0.2)))
+        min(10, 5 + max(0, Int((seconds - 1) / 0.2)))
     }
 
     /// The vowels of a word: their place in it, which they are, and how long after the word
@@ -299,10 +287,6 @@ public enum DrawnOut {
 
     private static func trimmed(_ word: String) -> String {
         word.trimmingCharacters(in: CharacterSet.letters.inverted)
-    }
-
-    private static func plain(_ word: String) -> String {
-        word.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil)
     }
 
     /// Lower case and without its accent; "ñ" and the like never get here as vowels.
