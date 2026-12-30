@@ -69,6 +69,8 @@ struct SettingsView: View {
     /// then too, as after downloading a better one.
     @State private var readingVoice: SpeechVoice?
     @State private var hasReadVoice = false
+    /// The output in use, if its volume can't be lowered.
+    @State private var fixedOutput: String?
     /// The assistants that can use Musita, read from their files.
     @State private var connected: Set<Assistant> = []
     /// Changed since the window opened: they notice when they are opened again.
@@ -200,6 +202,11 @@ struct SettingsView: View {
         }
     }
 
+    private var volumeLine: String {
+        guard let fixedOutput else { return tr("Suene lo que suene · vuelve a subir al acabar", "Whatever is playing · back up when you stop") }
+        return tr("La salida actual (\(fixedOutput)) no deja cambiar el volumen", "The current output (\(fixedOutput)) has no volume to change")
+    }
+
     private var readingVoiceLine: String {
         guard hasReadVoice else { return tr("Con una voz de macOS", "With a macOS voice") }
         guard let readingVoice else { return tr("macOS no tiene ninguna voz instalada", "macOS has no voice installed") }
@@ -247,9 +254,11 @@ struct SettingsView: View {
                 .help(tr("Si te corriges con «no», «perdón», «digo» o «mejor» y repites la frase bien, se escribe solo lo último. Necesita una pequeña pausa al corregirte. En la duda no toca nada, y las reuniones se transcriben tal cual.",
                          "If you correct yourself with “no”, “sorry” or “I mean” and say the phrase again, only the last one is written. It needs a short pause as you correct yourself. When in doubt it leaves the text alone, and meetings are written down as they are said."))
             SettingRow("speaker.wave.2", tr("Sonidos", "Sounds"), tr("Al empezar y terminar de escuchar", "When listening starts and ends")) { Toggle("", isOn: $sounds) }
-            SettingRow("speaker.wave.1", tr("Bajar un poco el volumen al dictar", "Lower the volume a little while dictating"), tr("Suene lo que suene · vuelve a subir al acabar", "Whatever is playing · back up when you stop")) { Toggle("", isOn: $lowerVolume) }
-                .help(tr("Mientras hablas, el volumen del Mac baja un poco, sin que la música se corte, y al acabar vuelve a donde estaba: Spotify, Música, Tidal, un vídeo en el navegador… En las reuniones no cambia. Las salidas sin volumen propio, como algunas pantallas HDMI e interfaces de audio, se quedan igual.",
-                         "While you speak, the Mac's volume fades down a little, without cutting the music, and when you stop, back to where it was: Spotify, Music, Tidal, a video in the browser… It doesn't change in meetings. Outputs with no volume of their own, such as some HDMI screens and audio interfaces, stay as they are."))
+            SettingRow("speaker.wave.1", tr("Bajar un poco el volumen al dictar", "Lower the volume a little while dictating"), volumeLine,
+                       dot: lowerVolume && fixedOutput != nil ? .orange : nil) { Toggle("", isOn: $lowerVolume) }
+                .task { for await output in VolumeDucker.fixedOutputs() { fixedOutput = output } }
+                .help(tr("Mientras hablas, el volumen del Mac baja un poco, sin que la música se corte, y al acabar vuelve a donde estaba: Spotify, Música, Tidal, un vídeo en el navegador… En la charla baja mientras hablas y mientras Musita te lee la respuesta. En las reuniones no cambia. Las salidas sin volumen propio, como algunas pantallas HDMI e interfaces de audio, se quedan igual.",
+                         "While you speak, the Mac's volume fades down a little, without cutting the music, and when you stop, back to where it was: Spotify, Music, Tidal, a video in the browser… In a chat it goes down while you speak and while Musita reads you the answer. It doesn't change in meetings. Outputs with no volume of their own, such as some HDMI screens and audio interfaces, stay as they are."))
             SettingRow("text.bubble", tr("Leer en voz alta", "Read aloud"), readingVoiceLine) {
                 Button(tr("Voces…", "Voices…"), action: Speaker.openVoiceSettings).buttonStyle(.action)
             }

@@ -27,6 +27,8 @@ final class Speaker: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
 
     /// One for each text, so that what an old one still has to say about itself is ignored.
     private var synthesizer: AVSpeechSynthesizer?
+    /// What plays the voice when it has to be louder; nil when macOS does.
+    private var louder: LouderVoice?
 
     /// A speaker frozen in one state, for screenshots.
     init(preview: State = .idle) {
@@ -38,11 +40,12 @@ final class Speaker: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
 
     /// The speaker button: reads `text`, or stops what is being read. Pressed while another
     /// text is being read, it reads this one instead.
-    func toggle(_ text: String) {
+    /// - Parameter decibels: how much louder than usual, for an output that has been turned down.
+    func toggle(_ text: String, louderBy decibels: Float = 0) {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let same = isBusy && text == reading
         stop()
-        if !same, !text.isEmpty { speak(text) }
+        if !same, !text.isEmpty { speak(text, louderBy: decibels) }
     }
 
     /// After a failure, the last text again.
@@ -57,14 +60,15 @@ final class Speaker: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
 
     /// Holds the reading where it is.
     func pause() {
-        guard state == .speaking, !isPaused, synthesizer?.pauseSpeaking(at: .immediate) == true else { return }
+        guard state == .speaking, !isPaused else { return }
+        if let louder { louder.pause() } else if synthesizer?.pauseSpeaking(at: .immediate) != true { return }
         isPaused = true
     }
 
     func resume() {
         guard isPaused else { return }
         isPaused = false
-        synthesizer?.continueSpeaking()
+        if let louder { louder.resume() } else { synthesizer?.continueSpeaking() }
     }
 
     func togglePause() { isPaused ? resume() : pause() }
@@ -82,7 +86,7 @@ final class Speaker: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
         if case .failed = state { state = .idle }
     }
 
-    private func speak(_ text: String) {
+    private func speak(_ text: String, louderBy decibels: Float) {
         lastText = text
         guard let voice = Self.voice(for: SpeechVoice.language(of: text)) else {
             return finish(.failed(tr("macOS no tiene ninguna voz instalada. Añade una en Ajustes del Sistema › Accesibilidad › Lectura y voz.",
@@ -96,7 +100,23 @@ final class Speaker: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
         self.synthesizer = synthesizer
         reading = text
         state = .preparing
-        synthesizer.speak(utterance)
+        if decibels > 0 {
+            let louder = LouderVoice(decibels: decibels)
+            self.louder = louder
+            louder.onStart = { [weak self] in self?.state = .speaking }
+            louder.onEnd = { [weak self] in self?.finish(.idle) }
+            // As loud as it goes is better than nothing.
+            louder.onFailure = { [weak self, weak louder] in
+                guard let self, let louder, self.louder === louder else { return }
+                self.stop()
+                self.speak(text, louderBy: 0)
+            }
+            synthesizer.write(utterance) { buffer in
+                if Thread.isMainThread { louder.add(buffer) } else { DispatchQueue.main.async { louder.add(buffer) } }
+            }
+        } else {
+            synthesizer.speak(utterance)
+        }
         // The button only spins until there is sound: don't leave it like that.
         DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak self] in
             guard let self, self.synthesizer === synthesizer, self.state == .preparing else { return }
@@ -108,6 +128,8 @@ final class Speaker: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
 
     private func finish(_ state: State) {
         synthesizer = nil
+        louder?.stop()
+        louder = nil
         isPaused = false
         self.state = state
     }
@@ -116,15 +138,19 @@ final class Speaker: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
 
     func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didStart utterance: AVSpeechUtterance) {
         DispatchQueue.main.async {
-            if self.synthesizer === synthesizer { self.state = .speaking }
+            // Played by `louder`, it has only begun to be written.
+            if self.synthesizer === synthesizer, self.louder == nil { self.state = .speaking }
         }
     }
 
-    func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) { ended(synthesizer) }
+    func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
+        DispatchQueue.main.async {
+            guard self.synthesizer === synthesizer else { return }
+            if let louder = self.louder { louder.complete() } else { self.finish(.idle) }
+        }
+    }
 
-    func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) { ended(synthesizer) }
-
-    private func ended(_ synthesizer: AVSpeechSynthesizer) {
+    func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
         DispatchQueue.main.async {
             if self.synthesizer === synthesizer { self.finish(.idle) }
         }
@@ -151,7 +177,8 @@ final class Speaker: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
 
 extension Speaker {
     /// `Musita --say "text"`: reads `text` aloud, printing each state; exits when it is done.
-    static func say(_ text: String) -> Never {
+    /// With `--louder 6.5` after it, that many decibels louder, as over the music in a chat.
+    static func say(_ text: String, louderBy decibels: Float = 0) -> Never {
         let speaker = Speaker()
         var started = false
         let watch = speaker.$state.sink { state in
@@ -168,7 +195,7 @@ extension Speaker {
             }
             fflush(stdout)
         }
-        speaker.toggle(text)
+        speaker.toggle(text, louderBy: decibels)
         guard speaker.isBusy else { exit(0) }  // nothing to read
         withExtendedLifetime(watch) { RunLoop.main.run() }
         exit(0)

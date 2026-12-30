@@ -16,7 +16,8 @@ if let flag = CommandLine.arguments.firstIndex(of: "--demo"), CommandLine.argume
 // `Musita --say "text"` reads the text aloud as the panel's speaker button does, and prints
 // what it does: see `Speaker`.
 if let flag = CommandLine.arguments.firstIndex(of: "--say"), CommandLine.arguments.count > flag + 1 {
-    Speaker.say(CommandLine.arguments[flag + 1])
+    let louder = CommandLine.arguments.firstIndex(of: "--louder").flatMap { CommandLine.arguments.dropFirst($0 + 1).first }.flatMap(Float.init)
+    Speaker.say(CommandLine.arguments[flag + 1], louderBy: louder ?? 0)
 }
 
 // `Musita --summarize <file>` prints what chat mode would read of an answer of Claude's.

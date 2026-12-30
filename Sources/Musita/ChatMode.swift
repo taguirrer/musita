@@ -30,6 +30,8 @@ final class ChatMode {
     /// orders matter.
     private static let longestOrder = 3.5
     private static let deadInputSeconds = 3.0
+    /// A Bluetooth headset is back from its call mode by then, with the volume it has out of it.
+    private static let modeSeconds = 1.5
 
     /// The engine dictations use, if it is loaded.
     var engine: () -> Transcriber? = { nil }
@@ -44,6 +46,7 @@ final class ChatMode {
     private let hud: HUD
     private let hotkeys: HotkeyMonitor
     private let slot: EngineSlot
+    private let ducker: VolumeDucker
     private let recorder = Recorder()
     private let speaker = Speaker()
     private var speakerWatch: AnyCancellable?
@@ -71,6 +74,15 @@ final class ChatMode {
     /// Samples of the recording already dealt with.
     private var taken = 0
     private var isTalking = false
+    /// What plays has been asked to be turned down.
+    private var isLow = false
+    /// When the user's turn to talk began.
+    private var turnSince = Date()
+    /// The microphone is that of the Bluetooth headset that plays, which changes mode, and may
+    /// change volume, as it opens and closes.
+    private var micIsHeadset = false
+    /// Until then it may be changing mode, and its volume isn't touched.
+    private var modeSettles = Date.distantPast
     /// When the user was last heard.
     private var quietSince = Date()
     /// When the user finished saying the last phrase that had words. Not `quietSince`: the clicks
@@ -130,7 +142,8 @@ final class ChatMode {
     /// What the pill shows, to change it only when it is another.
     private enum Face: Equatable { case listening, confirming, working, idle, preparing, reading, paused, away }
 
-    init(hud: HUD, hotkeys: HotkeyMonitor, slot: EngineSlot) {
+    init(hud: HUD, hotkeys: HotkeyMonitor, slot: EngineSlot, ducker: VolumeDucker) {
+        self.ducker = ducker
         self.hud = hud
         self.hotkeys = hotkeys
         self.slot = slot
@@ -164,6 +177,7 @@ final class ChatMode {
         isPreparing = false
         lastSent = nil
         wroteAt = .distantPast
+        modeSettles = .distantPast
         stopWatching()
         if Settings.chatReading == .gist { ReplySummary.prewarm() }
         Log.write("chat: started")
@@ -192,6 +206,7 @@ final class ChatMode {
         if let frontObserver { NSWorkspace.shared.notificationCenter.removeObserver(frontObserver) }
         frontObserver = nil
         closeMicrophone()
+        restoreVolume()
         followed.forEach { $0.timer?.cancel() }
         followed = []
         stopWatching()
@@ -281,6 +296,13 @@ final class ChatMode {
         micIsOpen = true
         micID += 1
         let id = micID
+        // The system is only asked if it matters: while a microphone opens it may not answer.
+        micIsHeadset = Settings.lowerVolume && VolumeDucker.outputIsBluetooth
+            && AudioInputs.current(preferring: Settings.inputDeviceUID)?.isBluetooth == true
+        if micIsHeadset {
+            restoreVolume(atOnce: true)
+            modeSettles = .distantFuture
+        }
         recorder.start(deviceUID: Settings.inputDeviceUID, onOpen: { [weak self] failure in
             guard let self, self.isOn, self.micIsOpen, self.micID == id else { return }
             self.openedAt = Date()
@@ -288,7 +310,9 @@ final class ChatMode {
             Log.write("chat: \(failure.localizedDescription)")
             self.end(failure.localizedDescription)
         }, onFirstAudio: { [weak self] in
-            guard let self, self.isOn, self.micIsOpen, self.micID == id, self.flow.state == .listening, Settings.sounds else { return }
+            guard let self, self.isOn, self.micIsOpen, self.micID == id else { return }
+            if self.micIsHeadset { self.modeSettles = Date() }
+            guard self.flow.state == .listening, Settings.sounds else { return }
             self.recorder.expectChime()
             Chime.start.play(volume: 0.35)
         })
@@ -298,7 +322,56 @@ final class ChatMode {
         guard micIsOpen else { return }
         micIsOpen = false
         isTalking = false
+        if micIsHeadset {
+            restoreVolume(atOnce: true)
+            modeSettles = Date() + Self.modeSeconds
+        }
         _ = recorder.stop()
+    }
+
+    // MARK: The volume of what plays
+
+    /// Turns down what plays while the user talks and while the answer is read, and back up while
+    /// Claude works.
+    private func tuneVolume() {
+        // What to read is being chosen: `speak` turns it down when there is something to hear.
+        if flow.state == .reading, isPreparing { return }
+        let quiet = isTalking || inFlight > 0 ? 0 : Date().timeIntervalSince(max(quietSince, turnSince))
+        let wantsLow = Settings.lowerVolume && Date() >= modeSettles && (flow.state == .reading || !isAway) && flow.wantsLowVolume(quietFor: quiet)
+        guard wantsLow != isLow else { return }
+        if wantsLow { lowerVolume() } else { restoreVolume() }
+    }
+
+    private func lowerVolume(then: ((Bool) -> Void)? = nil) {
+        isLow = true
+        // Not whether the output is in use, which it also is by Musita's own voice.
+        ducker.lower(isPlaying: { AudioProcesses.others().contains(where: \.plays) }, then: then)
+    }
+
+    private func restoreVolume(atOnce: Bool = false) {
+        guard isLow else { return }
+        isLow = false
+        ducker.restore(atOnce: atOnce)
+    }
+
+    /// Reads `text`. What plays goes down first, and as Musita's voice goes down with it, it is
+    /// made louder by as much.
+    private func speak(_ text: String) {
+        let id = readID
+        let start = { [weak self] (isDown: Bool) in
+            guard let self, self.isOn, self.readID == id else { return }
+            self.isPreparing = false
+            self.speaker.toggle(text, louderBy: isDown ? LoweredVolume.decibels : 0)
+            self.run(self.speaker.isBusy ? [] : self.flow.readingEnded())  // there may be nothing to read
+        }
+        guard Settings.lowerVolume else { return start(false) }
+        isPreparing = true
+        // Before the volume is looked at: closing it may change it.
+        closeMicrophone()
+        DispatchQueue.main.asyncAfter(deadline: .now() + max(0, modeSettles.timeIntervalSinceNow)) { [weak self] in
+            guard let self, self.isOn, self.readID == id else { return }
+            self.lowerVolume(then: start)
+        }
     }
 
     private func tick() {
@@ -308,6 +381,7 @@ final class ChatMode {
             return end(tr("Charla terminada: hace rato que no hablas", "Chat over: you haven't spoken for a while"))
         }
         if !isAway { look() }
+        tuneVolume()
         guard micIsOpen else { return }
         if loudest < AudioInputs.deadLevel, Date().timeIntervalSince(openedAt) > Self.deadInputSeconds {
             return end(tr("Charla terminada: no llega audio del micrófono", "Chat over: no audio from the microphone"))
@@ -423,8 +497,7 @@ final class ChatMode {
             case let .read(text, whole, from): read(text, whole: whole, from: from)
             case let .say(text):
                 readID += 1
-                isPreparing = false
-                speaker.toggle(text)
+                speak(text)
             case .stopReading:
                 readID += 1
                 isPreparing = false
@@ -711,9 +784,7 @@ final class ChatMode {
             let text = SpokenReply.heading(from) + (await ReplySummary.spoken(markdown, whole: whole))
             DispatchQueue.main.async {
                 guard self.isOn, self.readID == id else { return }
-                self.isPreparing = false
-                self.speaker.toggle(text)
-                self.run(self.speaker.isBusy ? [] : self.flow.readingEnded())  // there may be nothing to read
+                self.speak(text)
             }
         }
     }
@@ -756,7 +827,9 @@ final class ChatMode {
         guard next != face else { return }
         face = next
         switch next {
-        case .listening: hud.showRecording(handsFree: true)
+        case .listening:
+            turnSince = Date()
+            hud.showRecording(handsFree: true)
         case .confirming: break  // shown with the message, by `confirm`
         case .working: hud.wait(tr("Claude está trabajando · «escribe» para añadir algo", "Claude is working · “start writing” to add something"))
         case .idle: hud.status(tr("Di «escribe» para seguir", "Say “start writing” to go on"))

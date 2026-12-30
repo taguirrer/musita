@@ -752,7 +752,7 @@ final class DictationController {
     // MARK: Chat
 
     private func makeChat() -> ChatMode {
-        let chat = ChatMode(hud: hud, hotkeys: hotkeys, slot: engineSlot)
+        let chat = ChatMode(hud: hud, hotkeys: hotkeys, slot: engineSlot, ducker: ducker)
         chat.engine = { [weak self] in self?.engine }
         chat.onChange = { [weak self] in self?.onChange() }
         chat.onEnd = { [weak self] why in
@@ -861,7 +861,7 @@ final class DictationController {
             // Not before the microphone is open, when a Bluetooth headset is done changing mode.
             if lowersVolume {
                 self.loweredVolume = true
-                self.ducker.lower(isPlaying: isPlaying)
+                self.ducker.lower(isPlaying: { isPlaying })
             }
             if Settings.sounds { self.recorder.expectChime() }
             self.play(.start)
