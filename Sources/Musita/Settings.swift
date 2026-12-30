@@ -118,8 +118,8 @@ enum Settings {
     /// Watch the field after a paste and learn the words the user fixes by hand.
     static var learn: Bool { defaults.object(forKey: Key.learn) as? Bool ?? true }
 
-    /// Also correct names never taught, to match one written on screen that sounds alike.
-    /// Off unless asked for: it can change a name that was heard right.
+    /// Spell names as they are written around the field dictated into (`ScreenNames`). Off unless
+    /// asked for: it reads the window, and can change a name that was heard right.
     static var matchNames: Bool { defaults.bool(forKey: Key.matchNames) }
 
     /// Ask Whisper about the words that may be a misheard name, when the engine is Cohere

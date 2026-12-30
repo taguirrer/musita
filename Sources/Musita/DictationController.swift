@@ -269,7 +269,6 @@ final class DictationController {
         // Only a user who turned it off has asked for the recordings to go: settings that were
         // lost or reset haven't.
         if Settings.keepVoiceWasChosen { voiceSettingChanged() } else { voiceQueue.async { [voice] in voice.prune() } }
-        if Settings.learn, Settings.matchNames { WordChooser.prewarm() }
         hotkeys.start { [weak self] in self?.onChange() }
         clipboard.onChange = { [weak self] in self?.onChange() }
         clipboard.store.retention = Settings.historyRetention
@@ -866,8 +865,6 @@ final class DictationController {
             if Settings.sounds { self.recorder.expectChime() }
             self.play(.start)
         })
-        // The language model dozes off when idle; wake it while the user speaks.
-        if Settings.learn, Settings.matchNames { WordChooser.prewarm() }
         if !isInMeeting {
             FocusedElement.wake()
             if Self.writingHere.style != .asIs { Restyler.prewarm() }
@@ -1290,24 +1287,21 @@ final class DictationController {
                     let audio = Settings.keepVoice && text == cleaned && !tookBack && !text.isEmpty && dropped == 0 ? samples : nil
                     Log.write(String(format: "dictation: %.1f s of audio in %d pieces, %.2f s to finish after release, %d characters",
                                      seconds, transcript.pieces + 1, took, text.count))
-                    let resolving = Date()
-                    self.isResolving = true
-                    self.resolve(text) { text in
-                        self.isResolving = false
-                        if !text.isEmpty {
-                            self.timed(LatencySample(engine: engine.name, audioSeconds: seconds,
-                                                     waitSeconds: Date().timeIntervalSince(ended),
-                                                     choosingSeconds: Date().timeIntervalSince(resolving)))
-                        }
-                        let kept = audio.flatMap { self.keepVoice(VoiceSample(engine: engine.name, language: transcript.languages.language,
-                                                                             heard: raw, pasted: text, audio: $0)) }
-                        // How this app is written in. The recording is kept with the plain words.
-                        let writing = Self.writingHere
-                        if writing.drawnOut, !stretches.isEmpty { Log.write("dictation: \(stretches.count) vowel(s) drawn out") }
-                        self.restyle(text, writing.style, drawnOut: writing.drawnOut ? stretches : []) { written, isRewrite, paste in
-                            self.deliver(written, audioSeconds: seconds, engine: engine.name, heard: raw, voice: kept,
-                                         paste: paste, isRewrite: isRewrite)
-                        }
+                    let matching = Date()
+                    let spelt = self.spellAsOnScreen(text)
+                    if !spelt.isEmpty {
+                        self.timed(LatencySample(engine: engine.name, audioSeconds: seconds,
+                                                 waitSeconds: Date().timeIntervalSince(ended),
+                                                 choosingSeconds: Date().timeIntervalSince(matching)))
+                    }
+                    let kept = audio.flatMap { self.keepVoice(VoiceSample(engine: engine.name, language: transcript.languages.language,
+                                                                         heard: raw, pasted: spelt, audio: $0)) }
+                    // How this app is written in. The recording is kept with the plain words.
+                    let writing = Self.writingHere
+                    if writing.drawnOut, !stretches.isEmpty { Log.write("dictation: \(stretches.count) vowel(s) drawn out") }
+                    self.restyle(spelt, writing.style, drawnOut: writing.drawnOut ? stretches : []) { written, isRewrite, paste in
+                        self.deliver(written, audioSeconds: seconds, engine: engine.name, heard: raw, voice: kept,
+                                     paste: paste, isRewrite: isRewrite)
                     }
                 case let .failure(error):
                     Log.write("dictation: \(error.localizedDescription)")
@@ -1357,7 +1351,7 @@ final class DictationController {
     /// Keeps how long the user waited, and when dictating has become slow on this Mac, points
     /// once at the settings that would speed it up.
     private func timed(_ sample: LatencySample) {
-        // Under a few hundredths, nothing was in doubt and the language model wasn't asked.
+        // Under a few hundredths, reading the screen took no time to speak of.
         var sample = sample
         if sample.choosingSeconds < 0.05 { sample.choosingSeconds = 0 }
         performance.add(sample)
@@ -1367,7 +1361,7 @@ final class DictationController {
         let setup = Settings.performanceSetup(
             engine: sample.engine, cohereInstalled: (try? EngineLocator.cohereModel().get()) != nil,
             whisperModels: EngineLocator.whisperModels().map(\.lastPathComponent),
-            languageModelAvailable: WordChooser.modelIsAvailable)
+            languageModelAvailable: OnDeviceModel.isAvailable)
         let advice = PerformanceAdvisor.advise(setup, summary: summary, machine: .current)
         let skip = Settings.settledSuggestions.union(Settings.announcedSuggestions)
         let fresh = advice.suggestions.filter { $0.speedsUp && !skip.contains($0.id) }
@@ -1705,39 +1699,19 @@ final class DictationController {
 
     // MARK: Learning
 
-    /// Settles the names that sound like a different one written on screen, before the text is
-    /// pasted. Only when the user asked for it (`Settings.matchNames`).
-    private func resolve(_ text: String, then deliver: @escaping (String) -> Void) {
-        guard Settings.learn, Settings.matchNames else { return deliver(text) }
-        let context = ScreenContext.read()
-        var questions: [(range: NSRange, question: WordChooser.Question)] = []
-        for name in ScreenContext.names(in: text).flatMap({ $0.split(separator: " ").map(String.init) }) {
-            guard let range = text.range(of: name), !context.shows(name) else { continue }
-            let spot = NSRange(range, in: text)
-            guard !questions.contains(where: { NSIntersectionRange($0.range, spot).length > 0 }),
-                  let twin = context.names.flatMap({ $0.split(separator: " ").map(String.init) })
-                      .first(where: { SoundAlike.similarity($0, name) >= 0.6 }) else { continue }
-            questions.append((spot, WordChooser.Question(sentence: text.sentence(blanking: range), options: [name, twin])))
-        }
-        guard !questions.isEmpty else { return deliver(text) }
-
-        // Last first, so replacing one leaves the ranges before it where they were.
-        let asked = questions.sorted { $0.range.location > $1.range.location }.prefix(4)
-        Task {
-            let out = NSMutableString(string: text)
-            var changed = 0
-            for item in asked {
-                let pick = await WordChooser.choose(item.question, context: context)
-                guard pick > 0 else { continue }
-                out.replaceCharacters(in: item.range, with: item.question.options[pick])
-                changed += 1
-            }
-            let final = out as String
-            DispatchQueue.main.async {
-                Log.write("names: \(asked.count) in doubt, \(changed) changed")
-                deliver(final)
-            }
-        }
+    /// Spells the names as they are written around the field, before the text is pasted. Only
+    /// when the user asked for it (`Settings.matchNames`).
+    private func spellAsOnScreen(_ text: String) -> String {
+        guard Settings.learn, Settings.matchNames, !text.isEmpty else { return text }
+        let started = Date()
+        let around = ScreenContext.read()
+        let (spelt, changed) = ScreenNames(around).spell(
+            text, learned: learned.pairs, known: PersonalDictionary(contentsOf: Settings.dictionaryURLs).vocabulary,
+            isWord: Speller.isWord, isOrdinary: Speller.isOrdinary)
+        // How much was read and never what: the log holds nothing of the screen.
+        Log.write(String(format: "names: %d characters read around the field in %d parts, %d name(s) changed, %.2f s",
+                         around.reduce(0) { $0 + $1.count }, around.count, changed, Date().timeIntervalSince(started)))
+        return spelt
     }
 
     /// Takes note of the words the engine didn't recognise when the user said them, to train it

@@ -563,8 +563,8 @@ struct SettingsView: View {
             SettingRow("person.text.rectangle", tr("Ajustar a nombres en pantalla", "Match names on screen"), tr("Experimental · puede cambiar un nombre correcto", "Experimental · may change a right name")) {
                 Toggle("", isOn: $matchNames)
             }
-            .disabled(!learn || !model.modelAvailable)
-            .help(tr("Cambia también un nombre que nunca enseñaste por uno escrito en pantalla que suene parecido.", "Also change a name you never taught to one written on screen that sounds alike."))
+            .disabled(!learn)
+            .help(tr("Escribe los nombres como aparecen en la conversación donde dictas: si allí pone «Mathieu», no pondrá «Matthieu», aunque lo hayas enseñado así. Manda el texto más cercano al campo. Se lee en este Mac y no se guarda.", "Spells names as they appear in the conversation you dictate into: if it says “Mathieu” there, it won't write “Matthieu”, even if you taught it so. The text nearest the field decides. It is read on this Mac and not kept."))
         }
         Card {
             SettingRow("waveform.badge.mic", tr("Guardar mi voz para entrenar", "Keep my voice for training"), tr("Experimental · cifrado · se borra a los 14 días", "Experimental · encrypted · deleted after 14 days")) {
@@ -580,7 +580,7 @@ struct SettingsView: View {
         }
         if NightTraining.isPossible || model.isPreview { training }
         Card {
-            SettingRow("sparkles", tr("Modelo de lenguaje", "Language model"), tr("Para los estilos y los nombres en pantalla", "For styles and names on screen"),
+            SettingRow("sparkles", tr("Modelo de lenguaje", "Language model"), tr("Para los estilos y los resúmenes", "For styles and summaries"),
                        dot: model.modelAvailable ? .green : .secondary) {
                 Text(model.modelAvailable ? tr("En este Mac", "On this Mac") : tr("No disponible", "Not available")).font(.ui(.small)).foregroundStyle(Color.quiet)
             }

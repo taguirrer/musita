@@ -14,7 +14,7 @@ enum Restyler {
     /// under two seconds for every one of the test dictations once warm.
     private static let patience: TimeInterval = 5
 
-    static var isAvailable: Bool { WordChooser.modelIsAvailable }
+    static var isAvailable: Bool { OnDeviceModel.isAvailable }
 
     /// Loads the model while the user speaks; the first answer otherwise takes a few seconds.
     static func prewarm() {
