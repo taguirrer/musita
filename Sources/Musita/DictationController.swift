@@ -1132,8 +1132,8 @@ final class DictationController {
             var foreign = 0, words: [TimedWord] = []
             let isShort = Audio.seconds(speech) < SpokenLanguage.short
             let text = try transcript.languages.transcribe(likely: isShort ? transcript.spoken?.usual : nil) { language in
-                let heard = try transcript.engine.hear(speech, language: language, vocabulary: transcript.vocabulary,
-                                                       timings: transcript.findsDrawnOut || transcript.tellsSpeakers || !keepsAll)
+                let heard = try transcript.engine.hearAddresses(speech, language: language, vocabulary: transcript.vocabulary,
+                                                                timings: transcript.findsDrawnOut || transcript.tellsSpeakers || !keepsAll)
                 if !transcript.languages.fits(heard.text) { foreign += 1 }
                 words = heard.words
                 return heard.text
